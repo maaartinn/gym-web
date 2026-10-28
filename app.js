@@ -471,7 +471,6 @@ function pintarCrearRutina() {
   });
 
   document.getElementById("nueva-rutina-vacio").hidden = ejerciciosNuevaRutina.length > 0;
-  document.getElementById("opciones-anadir").hidden = true;
 }
 
 // Al entrar en "Crear rutina": si quedaba a medias una edición, se descarta
@@ -515,12 +514,6 @@ document.getElementById("boton-crear-rutina").addEventListener("click", function
   irA("crear-rutina");
 });
 
-// "Añadir ejercicio" muestra u oculta las dos opciones
-document.getElementById("boton-anadir-ejercicio").addEventListener("click", function () {
-  const opciones = document.getElementById("opciones-anadir");
-  opciones.hidden = !opciones.hidden;
-});
-
 campoNombreRutina.addEventListener("input", function () {
   errorRutina.hidden = true;
 });
@@ -530,7 +523,7 @@ document.getElementById("boton-guardar-rutina").addEventListener("click", guarda
 
 // ============================================================
 // ¿PARA QUÉ SE ELIGE UN EJERCICIO?
-// El buscador y "Crear ejercicio" sirven para tres cosas:
+// "Añadir ejercicio" y "Crear ejercicio" sirven para tres cosas:
 //   { modo: "rutina" }                 → añadirlo a la rutina que se prepara
 //   { modo: "anadir" }                 → añadirlo al final del entrenamiento en curso
 //   { modo: "reemplazar", numero: 2 }  → ponerlo en lugar del 2.º ejercicio del entrenamiento
@@ -554,14 +547,14 @@ function yaElegido(idEjercicio) {
   });
 }
 
-// Usa el ejercicio elegido en el buscador (o recién creado) y vuelve atrás
+// Usa el ejercicio elegido (o recién creado) según el destino, con un aviso breve
 function usarEjercicio(ejercicio) {
   if (destinoEjercicio.modo === "rutina") {
     ejerciciosNuevaRutina.push(ejercicio.id);
+    mostrarAvisoBreve("Añadido: " + ejercicio.nombre);
   } else if (entrenamientoEnCurso) {
     ponerEnEntrenamiento(ejercicio);
   }
-  volver(); // De vuelta a "Crear rutina" o al entrenamiento
 }
 
 // La dirección de "Crear ejercicio" para el destino actual
@@ -577,68 +570,222 @@ function direccionCrear() {
 
 
 // ============================================================
-// BUSCAR EJERCICIO
+// AÑADIR EJERCICIO
+// Una sola pantalla para todos los destinos (rutina, añadir o reemplazar).
+// Al añadir uno, la pantalla sigue abierta para poder añadir varios;
+// "Listo" (o "Volver") lleva de vuelta. Al reemplazar solo se elige uno,
+// así que se vuelve sola al entrenamiento.
 // ============================================================
 const campoBuscar = document.getElementById("campo-buscar");
 
-// Muestra los ejercicios cuyo nombre o grupo muscular contiene lo escrito
-function pintarResultados() {
-  const texto = normalizar(campoBuscar.value);
-  const resultados = document.getElementById("resultados-busqueda");
-  resultados.innerHTML = "";
+// Cuántos ejercicios salen en "Usados recientemente"
+const NUMERO_RECIENTES = 5;
 
-  const encontrados = ejerciciosDelBuscador()
-    .filter(function (ejercicio) {
-      return normalizar(ejercicio.nombre).includes(texto) || normalizar(ejercicio.grupo).includes(texto);
-    })
-    .sort(function (a, b) {
-      return a.nombre.localeCompare(b.nombre, "es");
-    });
+// El grupo muscular elegido en los filtros (null = "Todos")
+let grupoElegido = null;
 
-  encontrados.forEach(function (ejercicio) {
-    const yaAnadido = yaElegido(ejercicio.id);
-    const derecha = yaAnadido ? document.createElement("span") : crearFlecha();
-    if (yaAnadido) {
-      derecha.className = "tarjeta-marca";
-      derecha.textContent = destinoEjercicio.modo === "rutina" ? "Añadido" : "Ya está";
+// Los grupos musculares de una lista de ejercicios, sin repetir y en el
+// orden en que aparecen (el de ejercicios.js; los propios, al final)
+function gruposDe(ejercicios) {
+  const grupos = [];
+  ejercicios.forEach(function (ejercicio) {
+    if (!grupos.includes(ejercicio.grupo)) {
+      grupos.push(ejercicio.grupo);
     }
-
-    const subtitulo = ejercicio.grupo + " · " + NOMBRES_MEDICION[ejercicio.medicion];
-    const tarjeta = crearTarjeta(ejercicio.nombre, subtitulo, derecha);
-    tarjeta.disabled = yaAnadido;
-    tarjeta.addEventListener("click", function () {
-      if (yaElegido(ejercicio.id)) {
-        return; // Evita añadirlo dos veces con un doble toque
-      }
-      usarEjercicio(ejercicio);
-    });
-    resultados.appendChild(tarjeta);
   });
-
-  document.getElementById("busqueda-vacia").hidden = encontrados.length > 0;
+  return grupos;
 }
 
-// Al entrar en el buscador: campo vacío, lista completa y teclado listo
+// Los últimos ejercicios hechos en entrenamientos guardados, del más
+// reciente al más antiguo, sin repetir. Solo los que salen en la lista.
+function ejerciciosRecientes(ejercicios) {
+  const entrenamientos = leerLista(CLAVE_ENTRENAMIENTOS).slice().sort(function (a, b) {
+    return b.fecha.localeCompare(a.fecha); // Las fechas guardadas se pueden comparar como texto
+  });
+
+  const recientes = [];
+  entrenamientos.forEach(function (entrenamiento) {
+    entrenamiento.ejercicios.forEach(function (hecho) {
+      const ejercicio = ejercicios.find(function (posible) {
+        return posible.id === hecho.id;
+      });
+      if (ejercicio && !recientes.includes(ejercicio) && recientes.length < NUMERO_RECIENTES) {
+        recientes.push(ejercicio);
+      }
+    });
+  });
+  return recientes;
+}
+
+// Una fila de la lista: nombre, "grupo · medición" y "+" (o "Ya añadido").
+// Se puede pulsar en cualquier parte de la fila.
+function crearFilaEjercicio(ejercicio) {
+  const yaAnadido = yaElegido(ejercicio.id);
+
+  const fila = document.createElement("button");
+  fila.className = "fila-ejercicio";
+  fila.disabled = yaAnadido;
+
+  const textos = document.createElement("span");
+  textos.className = "fila-textos";
+  const nombre = document.createElement("span");
+  nombre.className = "fila-nombre";
+  nombre.textContent = ejercicio.nombre;
+  const detalle = document.createElement("span");
+  detalle.className = "fila-detalle";
+  detalle.textContent = ejercicio.grupo + " · " + NOMBRES_MEDICION[ejercicio.medicion];
+  textos.appendChild(nombre);
+  textos.appendChild(detalle);
+
+  const derecha = document.createElement("span");
+  if (yaAnadido) {
+    derecha.className = "fila-marca";
+    derecha.textContent = "Ya añadido";
+  } else {
+    derecha.className = "fila-mas";
+    derecha.textContent = "+";
+  }
+
+  fila.appendChild(textos);
+  fila.appendChild(derecha);
+  fila.addEventListener("click", function () {
+    if (yaElegido(ejercicio.id)) {
+      return; // Evita añadirlo dos veces con un doble toque
+    }
+    elegirEjercicio(ejercicio);
+  });
+  return fila;
+}
+
+function pintarFilas(idLista, ejercicios) {
+  const lista = document.getElementById(idLista);
+  lista.innerHTML = "";
+  ejercicios.forEach(function (ejercicio) {
+    lista.appendChild(crearFilaEjercicio(ejercicio));
+  });
+}
+
+// Los botones de filtro por grupo muscular: "Todos" y uno por grupo
+function pintarFiltros() {
+  const contenedor = document.getElementById("filtros-grupo");
+  contenedor.innerHTML = "";
+  [null].concat(gruposDe(ejerciciosDelBuscador())).forEach(function (grupo) {
+    const boton = document.createElement("button");
+    boton.className = "filtro";
+    boton.textContent = grupo === null ? "Todos" : grupo;
+    boton.setAttribute("aria-pressed", String(grupo === grupoElegido));
+    boton.addEventListener("click", function () {
+      grupoElegido = grupo;
+      contenedor.querySelectorAll(".filtro").forEach(function (otro) {
+        otro.setAttribute("aria-pressed", String(otro === boton));
+      });
+      pintarResultados();
+    });
+    contenedor.appendChild(boton);
+  });
+}
+
+// Muestra los ejercicios del grupo elegido cuyo nombre o grupo contiene lo
+// escrito. "Usados recientemente" solo sale con la lista completa.
+function pintarResultados() {
+  const escrito = campoBuscar.value.trim();
+  const texto = normalizar(escrito);
+
+  const ejercicios = ejerciciosDelBuscador().sort(function (a, b) {
+    return a.nombre.localeCompare(b.nombre, "es");
+  });
+  const encontrados = ejercicios.filter(function (ejercicio) {
+    return (grupoElegido === null || ejercicio.grupo === grupoElegido) &&
+      (normalizar(ejercicio.nombre).includes(texto) || normalizar(ejercicio.grupo).includes(texto));
+  });
+
+  const recientes = texto === "" && grupoElegido === null ? ejerciciosRecientes(ejercicios) : [];
+  pintarFilas("lista-recientes", recientes);
+  document.getElementById("seccion-recientes").hidden = recientes.length === 0;
+
+  pintarFilas("resultados-busqueda", encontrados);
+  const tituloLista = document.getElementById("titulo-lista-completa");
+  tituloLista.textContent = texto !== "" ? "Resultados" : (grupoElegido || "Todos los ejercicios");
+  tituloLista.hidden = encontrados.length === 0;
+
+  document.getElementById("busqueda-vacia").hidden = encontrados.length > 0;
+  document.getElementById("boton-crear-buscado").textContent =
+    escrito === "" ? "+ Crear ejercicio propio" : "+ Crear «" + escrito + "»";
+}
+
+// Al pulsar un ejercicio de la lista
+function elegirEjercicio(ejercicio) {
+  usarEjercicio(ejercicio);
+  if (destinoEjercicio.modo === "reemplazar") {
+    volver(); // Solo se reemplaza uno: de vuelta al entrenamiento
+    return;
+  }
+  campoBuscar.blur(); // Cierra el teclado, para que se vea el aviso
+  pintarResultados(); // Ahora sale como "Ya añadido"
+}
+
+// Al entrar en "Añadir ejercicio": búsqueda vacía, "Todos" y la lista completa
 function abrirBuscador(destino) {
   destinoEjercicio = destino;
-  document.getElementById("titulo-buscar").textContent =
-    destino.modo === "reemplazar" ? "Reemplazar «" + ejercicioAReemplazar().nombre + "»" : "Buscar ejercicio";
+  const reemplazando = destino.modo === "reemplazar";
+  document.getElementById("titulo-anadir").textContent =
+    reemplazando ? "Reemplazar «" + ejercicioAReemplazar().nombre + "»" : "Añadir ejercicio";
+  document.getElementById("boton-listo").hidden = reemplazando;
+
   campoBuscar.value = "";
+  grupoElegido = null;
+  pintarFiltros();
   pintarResultados();
-  campoBuscar.focus();
+  ajustarAlTeclado();
 }
 
 campoBuscar.addEventListener("input", pintarResultados);
 
-// "¿No está? Crear ejercicio": se sustituye el buscador por "Crear ejercicio"
-// (con lo que se había escrito ya puesto como nombre). Así, al crearlo,
-// "Volver" lleva directamente a la rutina o al entrenamiento.
-let nombrePropuesto = "";
-document.getElementById("boton-buscar-crear").addEventListener("click", function () {
-  nombrePropuesto = campoBuscar.value.trim();
-  history.replaceState(history.state, "", "#" + direccionCrear());
-  mostrarPantallaActual();
+// La tecla "Buscar" del teclado solo lo cierra (la lista ya está filtrada)
+campoBuscar.addEventListener("keydown", function (evento) {
+  if (evento.key === "Enter") {
+    campoBuscar.blur();
+  }
 });
+
+document.getElementById("boton-listo").addEventListener("click", volver);
+
+// "+ Crear ejercicio propio" y "+ Crear «…»" abren el formulario (el
+// segundo, con lo buscado ya puesto como nombre). Al crearlo se vuelve
+// aquí, para seguir añadiendo. Al reemplazar, en cambio, el formulario
+// sustituye a esta pantalla: al crearlo se vuelve directo al entrenamiento.
+let nombrePropuesto = "";
+function abrirCrearEjercicio(nombre) {
+  nombrePropuesto = nombre;
+  if (destinoEjercicio.modo === "reemplazar") {
+    history.replaceState(history.state, "", "#" + direccionCrear());
+    mostrarPantallaActual();
+  } else {
+    irA(direccionCrear());
+  }
+}
+
+document.getElementById("boton-crear-propio").addEventListener("click", function () {
+  abrirCrearEjercicio("");
+});
+
+document.getElementById("boton-crear-buscado").addEventListener("click", function () {
+  abrirCrearEjercicio(campoBuscar.value.trim());
+});
+
+// El teclado del iPhone tapa la parte de abajo de la pantalla. Mientras está
+// abierto, se esconde la barra fija de "Crear ejercicio propio", para que no
+// tape la lista. Se sabe que está abierto porque la parte visible de la
+// página (visualViewport) es mucho más baja que la ventana.
+function ajustarAlTeclado() {
+  const visible = window.visualViewport;
+  const tecladoAbierto = Boolean(visible) && window.innerHeight - visible.height * visible.scale > 150;
+  document.getElementById("barra-crear").hidden = tecladoAbierto;
+}
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", ajustarAlTeclado);
+}
 
 
 // ============================================================
@@ -646,10 +793,22 @@ document.getElementById("boton-buscar-crear").addEventListener("click", function
 // ============================================================
 const formularioEjercicio = document.getElementById("formulario-ejercicio");
 const campoNombreEjercicio = document.getElementById("nombre-ejercicio");
+const campoGrupoEjercicio = document.getElementById("grupo-ejercicio");
 const errorEjercicio = document.getElementById("error-ejercicio");
 
+// Grupo de los ejercicios propios para los que no se elige ninguno
+const GRUPO_SIN_ELEGIR = "Mis ejercicios";
+
+// Los grupos musculares que se pueden elegir: los de la lista inicial
+gruposDe(EJERCICIOS_BASE).forEach(function (grupo) {
+  const opcion = document.createElement("option");
+  opcion.value = grupo;
+  opcion.textContent = grupo;
+  campoGrupoEjercicio.appendChild(opcion);
+});
+
 // Al entrar en "Crear ejercicio": formulario en blanco (o con el nombre
-// que se había escrito en el buscador) y el botón según el destino
+// que se había buscado) y el botón según el destino
 function abrirNuevoEjercicio(destino) {
   destinoEjercicio = destino;
   formularioEjercicio.reset();
@@ -657,15 +816,8 @@ function abrirNuevoEjercicio(destino) {
   nombrePropuesto = "";
   errorEjercicio.hidden = true;
 
-  let textoBoton = "Crear y añadir a la rutina";
-  if (destino.modo === "anadir") {
-    textoBoton = "Crear y añadir al entrenamiento";
-  } else if (destino.modo === "reemplazar") {
-    textoBoton = "Crear y poner en lugar de «" + ejercicioAReemplazar().nombre + "»";
-  }
-  document.getElementById("boton-crear-ejercicio").textContent = textoBoton;
-
-  campoNombreEjercicio.focus();
+  document.getElementById("boton-crear-ejercicio").textContent =
+    destino.modo === "reemplazar" ? "Guardar y reemplazar" : "Guardar y añadir";
 }
 
 formularioEjercicio.addEventListener("submit", function (evento) {
@@ -690,7 +842,7 @@ formularioEjercicio.addEventListener("submit", function (evento) {
   const nuevo = {
     id: "e" + Date.now(),
     nombre: nombre,
-    grupo: "Mis ejercicios",
+    grupo: campoGrupoEjercicio.value || GRUPO_SIN_ELEGIR,
     medicion: medicion
   };
 
@@ -701,7 +853,9 @@ formularioEjercicio.addEventListener("submit", function (evento) {
     return;
   }
 
+  campoNombreEjercicio.blur(); // Cierra el teclado
   usarEjercicio(nuevo);
+  volver(); // A "Añadir ejercicio" (o, al reemplazar, al entrenamiento)
 });
 
 campoNombreEjercicio.addEventListener("input", function () {
@@ -887,7 +1041,6 @@ function pintarEntrenamiento() {
 
   document.getElementById("error-entreno").hidden = true;
   document.getElementById("aviso-sin-ejercicios").hidden = true;
-  document.getElementById("opciones-anadir-entreno").hidden = true;
 
   // Al volver de añadir o reemplazar un ejercicio, se lleva la vista hasta él
   ejercicioDestacado = null;
@@ -1054,18 +1207,10 @@ document.addEventListener("click", function (evento) {
   }
 });
 
-// "+ Añadir ejercicio" muestra u oculta las dos opciones
-document.getElementById("boton-anadir-al-entreno").addEventListener("click", function () {
-  const opciones = document.getElementById("opciones-anadir-entreno");
-  opciones.hidden = !opciones.hidden;
-});
-
 // El aviso de "no puedes quedarte sin ejercicios" ofrece añadir uno o cancelar
 document.getElementById("boton-sin-ejercicios-anadir").addEventListener("click", function () {
   document.getElementById("aviso-sin-ejercicios").hidden = true;
-  const opciones = document.getElementById("opciones-anadir-entreno");
-  opciones.hidden = false;
-  opciones.scrollIntoView({ block: "nearest" });
+  irA("entrenamiento-anadir-buscar");
 });
 
 document.getElementById("boton-sin-ejercicios-cancelar").addEventListener("click", cancelarEntrenamiento);
@@ -2090,13 +2235,13 @@ const PANTALLAS = {
   rutinas: { id: "pantalla-rutinas", padre: "inicio", alEntrar: pintarRutinas },
   "crear-rutina": { id: "pantalla-crear-rutina", padre: "rutinas", alEntrar: abrirCrearRutina },
   "buscar-ejercicio": {
-    id: "pantalla-buscar-ejercicio",
+    id: "pantalla-anadir-ejercicio",
     padre: "crear-rutina",
     alEntrar: function () { abrirBuscador({ modo: "rutina" }); }
   },
   "nuevo-ejercicio": {
     id: "pantalla-nuevo-ejercicio",
-    padre: "crear-rutina",
+    padre: "buscar-ejercicio",
     alEntrar: function () { abrirNuevoEjercicio({ modo: "rutina" }); }
   },
   entrenar: { id: "pantalla-elegir-rutina", padre: "inicio", alEntrar: pintarElegirRutina },
@@ -2149,8 +2294,10 @@ function pantallaActual() {
     }
     const buscar = cambio[2] === "buscar";
     return {
-      id: buscar ? "pantalla-buscar-ejercicio" : "pantalla-nuevo-ejercicio",
-      padre: "entrenamiento",
+      id: buscar ? "pantalla-anadir-ejercicio" : "pantalla-nuevo-ejercicio",
+      // Al crear uno para añadir, "Volver" lleva a "Añadir ejercicio";
+      // al reemplazar, el formulario sustituyó a esa pantalla
+      padre: !buscar && destino.modo === "anadir" ? "entrenamiento-anadir-buscar" : "entrenamiento",
       alEntrar: function () {
         if (buscar) {
           abrirBuscador(destino);
@@ -2230,6 +2377,7 @@ function mostrarPantallaActual() {
 
   document.querySelectorAll(".pantalla").forEach(function (seccion) {
     seccion.hidden = seccion.id !== pantalla.id;
+    seccion.classList.remove("saliendo");
   });
 
   window.scrollTo(0, 0);
@@ -2249,7 +2397,46 @@ function irA(nombre) {
 // Botón "Volver": si llegamos desde la app, hace lo mismo que la flecha
 // de atrás del navegador. Si se abrió la página directamente en esta
 // pantalla, va a su pantalla "padre".
+// Las pantallas "hoja" ("Añadir ejercicio" y "Crear ejercicio") se van
+// antes con una animación corta.
 function volver() {
+  const seccion = document.getElementById(pantallaActual().id);
+  if (seccion.classList.contains("pantalla-hoja")) {
+    salirConAnimacion(seccion, volverYa);
+  } else {
+    volverYa();
+  }
+}
+
+// Espera a que termine la animación de salida (la clase "saliendo",
+// en estilos.css) y después hace "despues"
+let saliendoDePantalla = false;
+function salirConAnimacion(seccion, despues) {
+  if (saliendoDePantalla) {
+    return; // Ya se está saliendo (por ejemplo, con un doble toque en "Listo")
+  }
+  saliendoDePantalla = true;
+  seccion.classList.add("saliendo");
+
+  let hecho = false;
+  function terminar() {
+    if (hecho) {
+      return;
+    }
+    hecho = true;
+    saliendoDePantalla = false;
+    // Si mientras tanto se cambió de pantalla (con la flecha de atrás), no se hace nada más
+    if (seccion.hidden) {
+      seccion.classList.remove("saliendo");
+      return;
+    }
+    despues(); // La clase "saliendo" la quita mostrarPantallaActual(), al ocultarla
+  }
+  seccion.addEventListener("animationend", terminar, { once: true });
+  setTimeout(terminar, 300); // Por si la animación no llega a avisar
+}
+
+function volverYa() {
   if (history.state && history.state.dentroDeLaApp) {
     history.back();
   } else {

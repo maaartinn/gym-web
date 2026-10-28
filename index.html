@@ -121,31 +121,53 @@
       <ol class="lista-ejercicios lista-editable" id="ejercicios-nueva-rutina"></ol>
       <p class="vacio" id="nueva-rutina-vacio">Todavía no has añadido ejercicios.</p>
 
-      <button class="boton-secundario" id="boton-anadir-ejercicio">+ Añadir ejercicio</button>
-      <div class="opciones-anadir" id="opciones-anadir" hidden>
-        <button class="boton-opcion" data-ir-a="buscar-ejercicio">Buscar en la lista</button>
-        <button class="boton-opcion" data-ir-a="nuevo-ejercicio">Crear ejercicio</button>
-      </div>
+      <button class="boton-secundario" data-ir-a="buscar-ejercicio">+ Añadir ejercicio</button>
 
       <p class="error" id="error-rutina" role="alert" hidden></p>
       <button class="boton-principal" id="boton-guardar-rutina">Guardar</button>
     </section>
 
-    <!-- Pantalla para buscar un ejercicio y añadirlo a la rutina
-         (o al entrenamiento en curso, o para reemplazar uno) -->
-    <section class="pantalla" id="pantalla-buscar-ejercicio" hidden>
-      <button class="boton-volver">← Volver</button>
-      <h2 id="titulo-buscar">Buscar ejercicio</h2>
+    <!-- Pantalla "Añadir ejercicio": la misma para añadir a una rutina (al
+         crearla o editarla), añadir al entrenamiento en curso o reemplazar
+         uno de sus ejercicios. Al añadir, la pantalla no se cierra, para
+         poder añadir varios seguidos; se sale con "Listo". -->
+    <section class="pantalla pantalla-hoja" id="pantalla-anadir-ejercicio" hidden>
+      <div class="cabecera-hoja">
+        <button class="boton-volver">← Volver</button>
+        <!-- No se ve al reemplazar: ahí se elige uno y se vuelve solo -->
+        <button class="boton-listo" id="boton-listo">Listo</button>
+      </div>
+      <h2 id="titulo-anadir">Añadir ejercicio</h2>
 
-      <input class="campo" type="search" id="campo-buscar" placeholder="Escribe para buscar…" autocomplete="off" aria-label="Buscar ejercicio">
-      <button class="boton-opcion boton-buscar-crear" id="boton-buscar-crear">¿No está? Crear ejercicio</button>
+      <!-- El buscador y los filtros se quedan arriba al bajar por la lista -->
+      <div class="buscador-fijo">
+        <input class="campo" type="search" id="campo-buscar" placeholder="Buscar por nombre o grupo…" autocomplete="off" enterkeyhint="search" aria-label="Buscar ejercicio">
+        <div class="filtros-grupo" id="filtros-grupo" role="group" aria-label="Filtrar por grupo muscular"></div>
+      </div>
 
-      <div class="lista-tarjetas resultados" id="resultados-busqueda"></div>
-      <p class="vacio resultados" id="busqueda-vacia" hidden>No hay ejercicios con ese nombre. Puedes crearlo con «Crear ejercicio».</p>
+      <div id="seccion-recientes" hidden>
+        <h3>Usados recientemente</h3>
+        <div class="lista-filas" id="lista-recientes"></div>
+      </div>
+
+      <h3 id="titulo-lista-completa">Todos los ejercicios</h3>
+      <div class="lista-filas" id="resultados-busqueda"></div>
+
+      <!-- Solo se ve si la búsqueda no encuentra nada -->
+      <div class="sin-resultados" id="busqueda-vacia" hidden>
+        <p>No hay ningún ejercicio con ese nombre</p>
+        <button class="boton-secundario" id="boton-crear-buscado"></button>
+      </div>
+
+      <!-- Fijo abajo. Se esconde mientras está abierto el teclado del iPhone,
+           para que no tape la lista -->
+      <div class="barra-inferior" id="barra-crear">
+        <button class="boton-secundario" id="boton-crear-propio">+ Crear ejercicio propio</button>
+      </div>
     </section>
 
-    <!-- Pantalla para crear un ejercicio nuevo -->
-    <section class="pantalla" id="pantalla-nuevo-ejercicio" hidden>
+    <!-- Pantalla para crear un ejercicio propio (se abre desde "Añadir ejercicio") -->
+    <section class="pantalla pantalla-hoja" id="pantalla-nuevo-ejercicio" hidden>
       <button class="boton-volver">← Volver</button>
       <h2>Crear ejercicio</h2>
 
@@ -157,20 +179,37 @@
           <legend>¿Cómo se mide?</legend>
           <label class="opcion-medicion">
             <input type="radio" name="medicion" value="peso" checked>
-            Peso (kg)
+            <span>
+              <span class="opcion-titulo">Peso</span>
+              <span class="opcion-detalle">kg y repeticiones</span>
+            </span>
           </label>
           <label class="opcion-medicion">
             <input type="radio" name="medicion" value="peso-corporal">
-            Peso corporal (solo repeticiones)
+            <span>
+              <span class="opcion-titulo">Peso corporal</span>
+              <span class="opcion-detalle">Solo repeticiones</span>
+            </span>
           </label>
           <label class="opcion-medicion">
             <input type="radio" name="medicion" value="tiempo">
-            Tiempo
+            <span>
+              <span class="opcion-titulo">Tiempo</span>
+              <span class="opcion-detalle">Segundos</span>
+            </span>
           </label>
         </fieldset>
 
+        <label class="etiqueta" for="grupo-ejercicio">Grupo muscular <span class="opcional">(opcional)</span></label>
+        <!-- Las opciones (los grupos de la lista de ejercicios) las pone app.js -->
+        <div class="elegir">
+          <select class="campo campo-elegir" id="grupo-ejercicio">
+            <option value="">Sin grupo</option>
+          </select>
+        </div>
+
         <p class="error" id="error-ejercicio" role="alert" hidden></p>
-        <button class="boton-principal" type="submit" id="boton-crear-ejercicio">Crear y añadir a la rutina</button>
+        <button class="boton-principal" type="submit" id="boton-crear-ejercicio">Guardar y añadir</button>
       </form>
     </section>
 
@@ -212,11 +251,7 @@
       </div>
 
       <!-- Añadir un ejercicio solo a este entrenamiento (la rutina no cambia) -->
-      <button class="boton-secundario" id="boton-anadir-al-entreno">+ Añadir ejercicio</button>
-      <div class="opciones-anadir" id="opciones-anadir-entreno" hidden>
-        <button class="boton-opcion" data-ir-a="entrenamiento-anadir-buscar">Buscar en la lista</button>
-        <button class="boton-opcion" data-ir-a="entrenamiento-anadir-crear">Crear ejercicio</button>
-      </div>
+      <button class="boton-secundario" data-ir-a="entrenamiento-anadir-buscar">+ Añadir ejercicio</button>
 
       <p class="error" id="error-entreno" role="alert" hidden></p>
       <button class="boton-principal" id="boton-terminar-entreno">Terminar entrenamiento</button>
