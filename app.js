@@ -383,20 +383,87 @@ function mostrarError(elemento, mensaje) {
   elemento.hidden = false;
 }
 
-// Muestra un aviso abajo durante unos segundos
+// Muestra un aviso abajo durante unos segundos.
+// Si se le pasa "alDeshacer", el aviso lleva el botón "Deshacer" y dura
+// más (5 segundos); al pulsarlo se llama a alDeshacer. Solo se puede
+// deshacer lo último: un aviso nuevo sustituye al anterior.
+const SEGUNDOS_AVISO = 2.5;
+const SEGUNDOS_AVISO_DESHACER = 5;
+const avisoFlotante = document.getElementById("aviso-flotante");
+const botonDeshacer = document.getElementById("aviso-deshacer");
 let temporizadorAviso = null;
-function mostrarAvisoBreve(mensaje) {
-  const aviso = document.getElementById("aviso-flotante");
-  aviso.textContent = mensaje;
-  aviso.hidden = false;
+let deshacerPendiente = null;
+
+function mostrarAvisoBreve(mensaje, alDeshacer) {
+  document.getElementById("aviso-texto").textContent = mensaje;
+  deshacerPendiente = alDeshacer || null;
+  botonDeshacer.hidden = !deshacerPendiente;
+  avisoFlotante.hidden = false;
   clearTimeout(temporizadorAviso);
-  temporizadorAviso = setTimeout(function () {
-    aviso.hidden = true;
-  }, 2500);
+  temporizadorAviso = setTimeout(olvidarDeshacer, (deshacerPendiente ? SEGUNDOS_AVISO_DESHACER : SEGUNDOS_AVISO) * 1000);
+}
+
+// Esconde el aviso y ya no se puede deshacer lo último
+function olvidarDeshacer() {
+  clearTimeout(temporizadorAviso);
+  avisoFlotante.hidden = true;
+  deshacerPendiente = null;
+}
+
+botonDeshacer.addEventListener("click", function () {
+  const alDeshacer = deshacerPendiente;
+  olvidarDeshacer(); // Antes de deshacer: así un doble toque no deshace dos veces
+  if (alDeshacer) {
+    alDeshacer();
+    repintarTrasDeshacer();
+  }
+});
+
+// Después de deshacer, se vuelve a dibujar la pantalla en la que se está
+// (se puede deshacer desde otra pantalla, por ejemplo al pulsar "Listo")
+function repintarTrasDeshacer() {
+  const id = pantallaActual().id;
+  if (id === "pantalla-anadir-ejercicio") {
+    pintarResultados();
+  } else if (id === "pantalla-crear-rutina") {
+    pintarCrearRutina();
+  } else if (id === "pantalla-entrenamiento") {
+    pintarEntrenamiento();
+  }
+}
+
+// Añadir y quitar ejercicios de la rutina que se prepara. Son las únicas
+// funciones que lo hacen: las usan "Crear rutina" y "Añadir ejercicio".
+// Cada una deja un aviso con "Deshacer". El deshacer solo actúa si se
+// sigue preparando la misma rutina (la lista no se ha cambiado por otra).
+function anadirARutina(ejercicio) {
+  const lista = ejerciciosNuevaRutina;
+  lista.push(ejercicio.id);
+  mostrarAvisoBreve("Añadido: " + ejercicio.nombre, function () {
+    const posicion = lista.lastIndexOf(ejercicio.id);
+    if (lista === ejerciciosNuevaRutina && posicion >= 0) {
+      lista.splice(posicion, 1);
+    }
+  });
+}
+
+function quitarDeRutina(posicion) {
+  const lista = ejerciciosNuevaRutina;
+  const id = lista[posicion];
+  lista.splice(posicion, 1);
+  // La rutina no se guarda hasta pulsar "Guardar", y "Guardar" no deja
+  // guardarla sin ejercicios; aquí solo se avisa
+  const aviso = "Quitado: " + nombreDeEjercicio(id) + (lista.length === 0 ? ". La rutina se ha quedado sin ejercicios" : "");
+  mostrarAvisoBreve(aviso, function () {
+    if (lista === ejerciciosNuevaRutina) {
+      lista.splice(Math.min(posicion, lista.length), 0, id); // De vuelta a su sitio
+    }
+  });
 }
 
 // Deja la pantalla en blanco, para crear una rutina nueva
 function empezarRutinaNueva() {
+  olvidarDeshacer();
   idRutinaEnEdicion = null;
   ejerciciosNuevaRutina = [];
   campoNombreRutina.value = "";
@@ -405,6 +472,7 @@ function empezarRutinaNueva() {
 
 // Carga en la pantalla los datos de una rutina que ya existe, para editarla
 function empezarEdicion(rutina) {
+  olvidarDeshacer();
   idRutinaEnEdicion = rutina.id;
   ejerciciosNuevaRutina = rutina.ejercicios.slice(); // una copia: no se toca la original hasta guardar
   campoNombreRutina.value = rutina.nombre;
@@ -458,7 +526,7 @@ function pintarCrearRutina() {
     bajar.disabled = posicion === ultima;
 
     const quitar = crearBotonPequeno("boton-quitar", "Quitar", "Quitar", function () {
-      ejerciciosNuevaRutina.splice(posicion, 1);
+      quitarDeRutina(posicion);
       pintarCrearRutina();
     });
 
@@ -547,14 +615,35 @@ function yaElegido(idEjercicio) {
   });
 }
 
-// Usa el ejercicio elegido (o recién creado) según el destino, con un aviso breve
+// Usa el ejercicio elegido (o recién creado) según el destino, con un aviso
+// breve con "Deshacer"
 function usarEjercicio(ejercicio) {
   if (destinoEjercicio.modo === "rutina") {
-    ejerciciosNuevaRutina.push(ejercicio.id);
-    mostrarAvisoBreve("Añadido: " + ejercicio.nombre);
+    anadirARutina(ejercicio);
   } else if (entrenamientoEnCurso) {
     ponerEnEntrenamiento(ejercicio);
   }
+}
+
+// Lo contrario: quita de la rutina o del entrenamiento un ejercicio que ya
+// estaba (al desmarcarlo en "Añadir ejercicio")
+function dejarDeUsarEjercicio(ejercicio) {
+  if (destinoEjercicio.modo === "rutina") {
+    quitarDeRutina(ejerciciosNuevaRutina.indexOf(ejercicio.id));
+    return;
+  }
+  const enEntrenamiento = entrenamientoEnCurso && entrenamientoEnCurso.ejercicios.find(function (posible) {
+    return posible.id === ejercicio.id;
+  });
+  if (!enEntrenamiento) {
+    return;
+  }
+  // Aquí no se ve el aviso de "sin ejercicios" del entrenamiento: se avisa con uno breve
+  if (entrenamientoEnCurso.ejercicios.length <= 1) {
+    mostrarAvisoBreve("Un entrenamiento necesita al menos un ejercicio");
+    return;
+  }
+  sacarDelEntrenamiento(enEntrenamiento);
 }
 
 // La dirección de "Crear ejercicio" para el destino actual
@@ -617,14 +706,21 @@ function ejerciciosRecientes(ejercicios) {
   return recientes;
 }
 
-// Una fila de la lista: nombre, "grupo · medición" y "+" (o "Ya añadido").
-// Se puede pulsar en cualquier parte de la fila.
+// Para que dos toques rápidos en la misma fila no la marquen y desmarquen
+// sin querer: después de cambiar una fila, se ignoran los toques en ese
+// mismo ejercicio durante este tiempo (en milisegundos)
+const ESPERA_ENTRE_TOQUES = 700;
+let ultimoToque = { id: null, momento: 0 };
+
+// Una fila de la lista: nombre, "grupo · medición" y "+" o "✓ Añadido".
+// Funciona como un interruptor: si no está, al pulsarla se añade; si ya
+// está, se quita. Se puede pulsar en cualquier parte de la fila.
 function crearFilaEjercicio(ejercicio) {
   const yaAnadido = yaElegido(ejercicio.id);
 
   const fila = document.createElement("button");
   fila.className = "fila-ejercicio";
-  fila.disabled = yaAnadido;
+  fila.setAttribute("aria-pressed", String(yaAnadido));
 
   const textos = document.createElement("span");
   textos.className = "fila-textos";
@@ -637,22 +733,20 @@ function crearFilaEjercicio(ejercicio) {
   textos.appendChild(nombre);
   textos.appendChild(detalle);
 
+  // El aspecto de "+" y de "✓ Añadido" depende de aria-pressed (en estilos.css)
   const derecha = document.createElement("span");
-  if (yaAnadido) {
-    derecha.className = "fila-marca";
-    derecha.textContent = "Ya añadido";
-  } else {
-    derecha.className = "fila-mas";
-    derecha.textContent = "+";
-  }
+  derecha.className = "fila-interruptor";
+  derecha.textContent = yaAnadido ? "✓ Añadido" : "+";
 
   fila.appendChild(textos);
   fila.appendChild(derecha);
   fila.addEventListener("click", function () {
-    if (yaElegido(ejercicio.id)) {
-      return; // Evita añadirlo dos veces con un doble toque
+    const ahora = Date.now();
+    if (ultimoToque.id === ejercicio.id && ahora - ultimoToque.momento < ESPERA_ENTRE_TOQUES) {
+      return;
     }
-    elegirEjercicio(ejercicio);
+    ultimoToque = { id: ejercicio.id, momento: ahora };
+    alternarEjercicio(ejercicio);
   });
   return fila;
 }
@@ -713,15 +807,29 @@ function pintarResultados() {
     escrito === "" ? "+ Crear ejercicio propio" : "+ Crear «" + escrito + "»";
 }
 
-// Al pulsar un ejercicio de la lista
-function elegirEjercicio(ejercicio) {
-  usarEjercicio(ejercicio);
+// Al pulsar un ejercicio de la lista: lo añade o, si ya estaba, lo quita
+function alternarEjercicio(ejercicio) {
+  const yaEsta = yaElegido(ejercicio.id);
+
   if (destinoEjercicio.modo === "reemplazar") {
+    if (yaEsta) {
+      // Quitar uno aquí cambiaría el orden del entrenamiento y con él cuál
+      // se reemplaza: para quitarlo, mejor su menú de tres puntos
+      mostrarAvisoBreve("«" + ejercicio.nombre + "» ya está en el entrenamiento");
+      return;
+    }
+    usarEjercicio(ejercicio);
     volver(); // Solo se reemplaza uno: de vuelta al entrenamiento
     return;
   }
+
   campoBuscar.blur(); // Cierra el teclado, para que se vea el aviso
-  pintarResultados(); // Ahora sale como "Ya añadido"
+  if (yaEsta) {
+    dejarDeUsarEjercicio(ejercicio); // Puede preguntar antes, si tiene algo apuntado
+  } else {
+    usarEjercicio(ejercicio);
+  }
+  pintarResultados(); // La fila cambia entre "+" y "✓ Añadido"
 }
 
 // Al entrar en "Añadir ejercicio": búsqueda vacía, "Todos" y la lista completa
@@ -916,6 +1024,7 @@ function guardarEntrenamientoEnCurso() {
 }
 
 function descartarEntrenamientoEnCurso() {
+  olvidarDeshacer();
   entrenamientoEnCurso = null;
   borrarDatos(CLAVE_ENTRENAMIENTO_EN_CURSO);
 }
@@ -1126,8 +1235,21 @@ function tieneAlgoApuntado(ejercicio) {
   });
 }
 
+// "Deshacer" en el entrenamiento: solo actúa si sigue siendo el mismo
+// entrenamiento (no se ha terminado ni cancelado); después se guarda
+function deshacerEnEntrenamiento(entrenamiento, cambio) {
+  return function () {
+    if (entrenamientoEnCurso === entrenamiento) {
+      cambio(entrenamiento.ejercicios);
+      alCambiarEntrenamiento();
+    }
+  };
+}
+
 // Pone un ejercicio en el entrenamiento, con series vacías: al final, o en
-// el sitio del que se reemplaza (según destinoEjercicio)
+// el sitio del que se reemplaza (según destinoEjercicio).
+// "Deshacer" lo quita o, si se reemplazó, devuelve el de antes tal cual
+// estaba (con sus series y su nota, porque se guarda el mismo ejercicio).
 function ponerEnEntrenamiento(ejercicio) {
   const nuevo = ejercicioParaEntrenar(ejercicio);
 
@@ -1137,24 +1259,37 @@ function ponerEnEntrenamiento(ejercicio) {
       return;
     }
     entrenamientoEnCurso.ejercicios[destinoEjercicio.numero - 1] = nuevo;
-    mostrarAvisoBreve("«" + reemplazado.nombre + "» reemplazado por «" + nuevo.nombre + "»");
+    mostrarAvisoBreve("«" + reemplazado.nombre + "» reemplazado por «" + nuevo.nombre + "»",
+      deshacerEnEntrenamiento(entrenamientoEnCurso, function (ejercicios) {
+        const posicion = ejercicios.indexOf(nuevo);
+        if (posicion >= 0) {
+          ejercicios[posicion] = reemplazado;
+          ejercicioDestacado = reemplazado;
+        }
+      }));
   } else {
     entrenamientoEnCurso.ejercicios.push(nuevo);
-    mostrarAvisoBreve("Añadido: " + nuevo.nombre);
+    mostrarAvisoBreve("Añadido: " + nuevo.nombre,
+      deshacerEnEntrenamiento(entrenamientoEnCurso, function (ejercicios) {
+        const posicion = ejercicios.indexOf(nuevo);
+        if (posicion >= 0 && ejercicios.length > 1) {
+          ejercicios.splice(posicion, 1);
+        }
+      }));
   }
 
   ejercicioDestacado = nuevo;
   guardarEntrenamientoEnCurso();
 }
 
-// "Quitar": lo saca de este entrenamiento. Si tiene algo apuntado, pregunta antes.
-// El último no se puede quitar: un entrenamiento necesita al menos un ejercicio.
-function quitarEjercicio(ejercicio) {
+// Saca un ejercicio del entrenamiento. Si tiene algo apuntado, pregunta
+// antes. "Deshacer" lo devuelve a su sitio tal cual estaba (series y nota).
+// Lo usan el menú de tres puntos y "Añadir ejercicio" (al desmarcarlo).
+// Quien la llama comprueba antes que no es el último.
+function sacarDelEntrenamiento(ejercicio) {
   const ejercicios = entrenamientoEnCurso.ejercicios;
-  if (ejercicios.length <= 1) {
-    const aviso = document.getElementById("aviso-sin-ejercicios");
-    aviso.hidden = false;
-    aviso.scrollIntoView({ block: "nearest" });
+  const posicion = ejercicios.indexOf(ejercicio);
+  if (posicion < 0) {
     return;
   }
 
@@ -1163,14 +1298,28 @@ function quitarEjercicio(ejercicio) {
     return;
   }
 
-  const posicion = ejercicios.indexOf(ejercicio);
-  if (posicion < 0) {
-    return;
-  }
   ejercicios.splice(posicion, 1);
   alCambiarEntrenamiento();
+  mostrarAvisoBreve("Quitado: " + ejercicio.nombre,
+    deshacerEnEntrenamiento(entrenamientoEnCurso, function (lista) {
+      if (!lista.includes(ejercicio)) {
+        lista.splice(Math.min(posicion, lista.length), 0, ejercicio);
+        ejercicioDestacado = ejercicio;
+      }
+    }));
+}
+
+// "Quitar" del menú de tres puntos.
+// El último no se puede quitar: un entrenamiento necesita al menos un ejercicio.
+function quitarEjercicio(ejercicio) {
+  if (entrenamientoEnCurso.ejercicios.length <= 1) {
+    const aviso = document.getElementById("aviso-sin-ejercicios");
+    aviso.hidden = false;
+    aviso.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  sacarDelEntrenamiento(ejercicio);
   pintarEntrenamiento();
-  mostrarAvisoBreve("Quitado: " + ejercicio.nombre);
 }
 
 // "Reemplazar": si tiene algo apuntado, avisa de que se perderá; después

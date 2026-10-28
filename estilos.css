@@ -370,6 +370,31 @@ button {
   box-shadow: 0 8px 24px var(--color-sombra);
 }
 
+/* Con "Deshacer": el texto a la izquierda y el botón a la derecha */
+.aviso-flotante:has(.boton-deshacer:not([hidden])) {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 18px;
+  text-align: left;
+}
+
+.boton-deshacer {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 10px 16px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-texto);
+  background: transparent;
+  border: 1px solid var(--color-borde);
+  border-radius: 10px;
+}
+
+.boton-deshacer:active {
+  background: var(--color-superficie-pulsada);
+}
+
 /* ---------- Formularios ---------- */
 
 .etiqueta {
@@ -1235,15 +1260,9 @@ button {
   background: var(--color-superficie-pulsada);
 }
 
-/* Ya está en la rutina o en el entrenamiento: no se puede pulsar */
-.fila-ejercicio:disabled {
-  cursor: default;
-  color: inherit;
-  opacity: 1;
-}
-
-.fila-ejercicio:disabled .fila-textos {
-  opacity: 0.6;
+/* Ya está en la rutina o en el entrenamiento (marcada): borde de acento */
+.fila-ejercicio[aria-pressed="true"] {
+  border-color: var(--color-acento-borde);
 }
 
 .fila-textos {
@@ -1266,32 +1285,30 @@ button {
   color: var(--color-texto-secundario);
 }
 
-/* El "+" de la derecha */
-.fila-mas {
+/* El interruptor de la derecha: "+" si no está... */
+.fila-interruptor {
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
+  min-width: 44px;
   height: 44px;
+  padding: 0 10px;
   font-size: 1.6rem;
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
   border: 1px solid var(--color-borde);
   border-radius: 12px;
 }
 
-/* "Ya añadido", con "✓" delante */
-.fila-marca {
-  flex-shrink: 0;
-  padding: 0 8px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--color-texto-secundario);
-}
-
-.fila-marca::before {
-  content: "✓ ";
+/* ...y "✓ Añadido" si ya está: activo, con borde y texto de acento */
+.fila-ejercicio[aria-pressed="true"] .fila-interruptor {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-acento);
+  background: var(--color-acento-suave);
+  border-color: var(--color-acento);
 }
 
 /* Cuando la búsqueda no encuentra nada */

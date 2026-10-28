@@ -345,8 +345,12 @@
     <button class="boton-opcion boton-ventana" id="boton-largo-continuar">Continuar entrenamiento</button>
   </dialog>
 
-  <!-- Aviso breve que aparece abajo unos segundos (por ejemplo, "Rutina copiada") -->
-  <div class="aviso-flotante" id="aviso-flotante" role="status" hidden></div>
+  <!-- Aviso breve que aparece abajo unos segundos (por ejemplo, "Rutina copiada").
+       Algunos llevan "Deshacer", para dar marcha atrás a lo que se acaba de hacer -->
+  <div class="aviso-flotante" id="aviso-flotante" role="status" hidden>
+    <span id="aviso-texto"></span>
+    <button class="boton-deshacer" id="aviso-deshacer" hidden>Deshacer</button>
+  </div>
 
   <!-- Primero los datos, después la lógica que los usa -->
   <script src="ejercicios.js"></script>
