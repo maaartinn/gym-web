@@ -16,7 +16,7 @@
 // añade en actualizarFormato() el paso que convierte lo antiguo en lo
 // nuevo. Así no se pierde nada de lo que ya tenga guardado cada persona.
 // ============================================================
-const VERSION_DATOS = 3;
+const VERSION_DATOS = 4;
 
 const CLAVE_MIS_RUTINAS = "misRutinas";
 const CLAVE_MIS_EJERCICIOS = "misEjercicios";
@@ -59,10 +59,22 @@ function actualizarFormato(clave, version, datos) {
     version = 3;
   }
 
-  // Cuando exista la versión 4, aquí irá algo así:
-  // if (version === 3) {
+  // De la versión 3 a la 4: cada serie de un entrenamiento guardado
+  // tiene su número de serie original (numero: 1, 2, 3...), para
+  // compararla con la serie del mismo número otro día. Las antiguas no lo
+  // tenían: se les pone según el orden en que están guardadas. Si ya
+  // tienen uno, se respeta.
+  if (version === 3) {
+    if (clave === CLAVE_ENTRENAMIENTOS && Array.isArray(datos)) {
+      datos.forEach(anadirNumerosDeSerie);
+    }
+    version = 4;
+  }
+
+  // Cuando exista la versión 5, aquí irá algo así:
+  // if (version === 4) {
   //   datos = ...convertir los datos...;
-  //   version = 4;
+  //   version = 5;
   // }
 
   return datos;
@@ -88,6 +100,24 @@ function anadirDuracion(entrenamiento) {
   }
   const milisegundos = Date.parse(entrenamiento.fecha) - Date.parse(entrenamiento.inicio);
   entrenamiento.duracion = milisegundos >= 0 ? Math.round(milisegundos / 1000) : null; // NaN >= 0 es false
+}
+
+// Pone a las series de un entrenamiento guardado antiguo su número
+// (1, 2, 3...), según el orden en que están guardadas
+function anadirNumerosDeSerie(entrenamiento) {
+  if (!entrenamiento || !Array.isArray(entrenamiento.ejercicios)) {
+    return;
+  }
+  entrenamiento.ejercicios.forEach(function (ejercicio) {
+    if (!ejercicio || !Array.isArray(ejercicio.series)) {
+      return;
+    }
+    ejercicio.series.forEach(function (serie, posicion) {
+      if (serie && typeof serie.numero !== "number") {
+        serie.numero = posicion + 1;
+      }
+    });
+  });
 }
 
 // Lee un dato guardado en el navegador, ya en el formato actual.
@@ -1052,24 +1082,61 @@ function textoSerie(serie, medicion) {
   return formatoNumero(serie.kg) + " kg x " + serie.reps;
 }
 
+// Texto corto de una serie guardada, para la columna "Anterior":
+// "40 × 10", "× 12", "45 s"
+function textoSerieCorto(serie, medicion) {
+  if (medicion === "peso-corporal") {
+    return "× " + serie.reps;
+  }
+  if (medicion === "tiempo") {
+    return serie.segundos + " s";
+  }
+  return formatoNumero(serie.kg) + " × " + serie.reps;
+}
+
 // Lo que se hizo la última vez con un ejercicio, en el entrenamiento
-// guardado más reciente que lo tenga:
-//   { texto: "Última vez: 40 kg x 10", nota: "Subir peso" }
+// guardado más reciente que lo tenga (aunque fuera con otra rutina):
+//   { medicion: "peso", series: [{ numero: 1, kg: 40, reps: 10 }, ...], nota: "Subir peso" }
 // (nota es "" si no se escribió ninguna). null si nunca se hizo.
+// El entrenamiento en curso nunca cuenta.
 function ultimaVez(idEjercicio, entrenamientos) {
   for (let i = entrenamientos.length - 1; i >= 0; i--) {
+    if (entrenamientoEnCurso && entrenamientos[i].id === entrenamientoEnCurso.id) {
+      continue;
+    }
     const ejercicio = entrenamientos[i].ejercicios.find(function (hecho) {
       return hecho.id === idEjercicio;
     });
     if (ejercicio && ejercicio.series.length > 0) {
-      const ultimaSerie = ejercicio.series[ejercicio.series.length - 1];
-      return {
-        texto: "Última vez: " + textoSerie(ultimaSerie, ejercicio.medicion),
-        nota: ejercicio.nota || ""
-      };
+      return { medicion: ejercicio.medicion, series: ejercicio.series, nota: ejercicio.nota || "" };
     }
   }
   return null;
+}
+
+// Lo de la última vez se calcula una sola vez por ejercicio en cada
+// entrenamiento (al empezarlo o retomarlo, y al añadir un ejercicio) y se
+// recuerda aquí. Así no cambia mientras se rellena.
+let anterioresCalculados = { idEntrenamiento: null, porEjercicio: new Map() };
+
+function anteriorDe(idEjercicio) {
+  if (anterioresCalculados.idEntrenamiento !== entrenamientoEnCurso.id) {
+    anterioresCalculados = { idEntrenamiento: entrenamientoEnCurso.id, porEjercicio: new Map() };
+  }
+  const recordados = anterioresCalculados.porEjercicio;
+  if (!recordados.has(idEjercicio)) {
+    recordados.set(idEjercicio, ultimaVez(idEjercicio, leerLista(CLAVE_ENTRENAMIENTOS)));
+  }
+  return recordados.get(idEjercicio);
+}
+
+// Texto de la columna "Anterior" para la serie número "numero": lo que se
+// hizo en la serie con ese mismo número la última vez, o "—" si no hay
+function textoAnterior(anterior, numero) {
+  const serie = anterior && anterior.series.find(function (hecha) {
+    return hecha.numero === numero;
+  });
+  return serie ? textoSerieCorto(serie, anterior.medicion) : "—";
 }
 
 // Un ejercicio listo para apuntar en el entrenamiento: copia del nombre y
@@ -1135,13 +1202,12 @@ function pintarEntrenamiento() {
   document.getElementById("entreno-nombre").textContent = entrenamientoEnCurso.rutina.nombre;
   actualizarCronometro();
 
-  const anteriores = leerLista(CLAVE_ENTRENAMIENTOS);
   const contenedor = document.getElementById("entreno-ejercicios");
   contenedor.innerHTML = "";
   menuAbierto = null;
   let bloqueDestacado = null;
   entrenamientoEnCurso.ejercicios.forEach(function (ejercicio) {
-    const bloque = crearBloqueEjercicio(ejercicio, anteriores);
+    const bloque = crearBloqueEjercicio(ejercicio);
     if (ejercicio === ejercicioDestacado) {
       bloqueDestacado = bloque;
     }
@@ -1370,9 +1436,10 @@ const LARGO_MAXIMO_NOTA = 300;
 // Así sigue abierta al volver a dibujar el bloque (al añadir o quitar una serie).
 const notasAbiertas = new WeakSet();
 
-// El bloque de un ejercicio: nombre con el botón "Nota", "Última vez",
-// la nota (si está desplegada), filas de series y botones
-function crearBloqueEjercicio(ejercicio, anteriores) {
+// El bloque de un ejercicio: nombre con el botón "Nota", la nota de la
+// última vez, la nota de hoy (si está desplegada), filas de series (con
+// la columna "Anterior") y botones
+function crearBloqueEjercicio(ejercicio) {
   const bloque = document.createElement("div");
   bloque.className = "bloque-ejercicio";
 
@@ -1422,18 +1489,12 @@ function crearBloqueEjercicio(ejercicio, anteriores) {
   }));
   bloque.appendChild(menu);
 
-  const anterior = ultimaVez(ejercicio.id, anteriores);
-  if (anterior) {
-    const referencia = document.createElement("p");
-    referencia.className = "ultima-vez";
-    referencia.textContent = anterior.texto;
-    bloque.appendChild(referencia);
-    if (anterior.nota) {
-      const notaAnterior = document.createElement("p");
-      notaAnterior.className = "ultima-nota";
-      notaAnterior.textContent = "Nota: " + anterior.nota;
-      bloque.appendChild(notaAnterior);
-    }
+  const anterior = anteriorDe(ejercicio.id);
+  if (anterior && anterior.nota) {
+    const notaAnterior = document.createElement("p");
+    notaAnterior.className = "ultima-nota";
+    notaAnterior.textContent = "Nota de la última vez: " + anterior.nota;
+    bloque.appendChild(notaAnterior);
   }
 
   // La nota: un campo de texto de hasta 300 caracteres, con contador.
@@ -1467,12 +1528,12 @@ function crearBloqueEjercicio(ejercicio, anteriores) {
   const campos = camposDe(ejercicio.medicion);
   bloque.appendChild(crearCabeceraSeries(campos));
   ejercicio.series.forEach(function (serie, posicion) {
-    bloque.appendChild(crearFilaSerie(serie, posicion + 1, campos));
+    bloque.appendChild(crearFilaSerie(serie, posicion + 1, campos, textoAnterior(anterior, posicion + 1)));
   });
 
   // Vuelve a dibujar solo este bloque (al añadir o quitar una serie)
   function repintar() {
-    bloque.replaceWith(crearBloqueEjercicio(ejercicio, anteriores));
+    bloque.replaceWith(crearBloqueEjercicio(ejercicio));
   }
 
   const botones = document.createElement("div");
@@ -1501,11 +1562,11 @@ function crearBloqueEjercicio(ejercicio, anteriores) {
   return bloque;
 }
 
-// Fila de títulos encima de las series: "Serie | kg | Reps | Hecha"
+// Fila de títulos encima de las series: "Serie | Anterior | kg | Reps | Hecha"
 function crearCabeceraSeries(campos) {
   const fila = document.createElement("div");
   fila.className = "fila-serie cabecera-series campos-" + campos.length;
-  ["Serie"].concat(campos.map(function (campo) { return campo.titulo; }), ["Hecha"]).forEach(function (texto) {
+  ["Serie", "Anterior"].concat(campos.map(function (campo) { return campo.titulo; }), ["Hecha"]).forEach(function (texto) {
     const celda = document.createElement("span");
     celda.textContent = texto;
     fila.appendChild(celda);
@@ -1513,8 +1574,9 @@ function crearCabeceraSeries(campos) {
   return fila;
 }
 
-// Una fila de serie: número, campos para escribir y casilla de "hecha"
-function crearFilaSerie(serie, numero, campos) {
+// Una fila de serie: número, lo de la última vez ("40 × 10" o "—"),
+// campos para escribir y casilla de "hecha"
+function crearFilaSerie(serie, numero, campos, anterior) {
   const fila = document.createElement("div");
   fila.className = "fila-serie campos-" + campos.length;
   fila.classList.toggle("serie-hecha", serie.hecha);
@@ -1523,6 +1585,12 @@ function crearFilaSerie(serie, numero, campos) {
   numeroSerie.className = "numero-serie";
   numeroSerie.textContent = numero;
   fila.appendChild(numeroSerie);
+
+  const celdaAnterior = document.createElement("span");
+  celdaAnterior.className = "serie-anterior";
+  celdaAnterior.textContent = anterior;
+  celdaAnterior.setAttribute("aria-label", anterior === "—" ? "Serie " + numero + ", sin datos de la última vez" : "Serie " + numero + ", la última vez: " + anterior);
+  fila.appendChild(celdaAnterior);
 
   campos.forEach(function (campo) {
     const entrada = document.createElement("input");
@@ -1588,7 +1656,7 @@ function terminarEntrenamiento() {
     const campos = camposDe(ejercicio.medicion);
     const seriesHechas = [];
 
-    for (const serie of ejercicio.series) {
+    for (const [posicion, serie] of ejercicio.series.entries()) {
       if (!serie.hecha) {
         const tieneDatos = campos.some(function (campo) {
           return (serie[campo.nombre] || "").trim() !== "";
@@ -1604,6 +1672,7 @@ function terminarEntrenamiento() {
         mostrarError(error, "Revisa «" + ejercicio.nombre + "»: hay una serie marcada como hecha con datos que faltan o que no son números.");
         return;
       }
+      numeros.numero = posicion + 1; // Su número en la tabla, aunque alguna de antes no se hiciera
       seriesHechas.push(numeros);
     }
 
@@ -2167,9 +2236,11 @@ function esEjercicioValido(ejercicio) {
     typeof ejercicio.grupo === "string" && esMedicion(ejercicio.medicion);
 }
 
-// Una serie guardada tiene números en los campos de su tipo: { kg: 40, reps: 10 }
+// Una serie guardada tiene su número de serie (1, 2, 3...) y números en
+// los campos de su tipo: { numero: 1, kg: 40, reps: 10 }.
+// Las copias antiguas, sin número, ya llegan aquí con él (actualizarFormato).
 function esSerieValida(serie, medicion) {
-  return Boolean(serie) && camposDe(medicion).every(function (campo) {
+  return Boolean(serie) && Number.isInteger(serie.numero) && serie.numero >= 1 && camposDe(medicion).every(function (campo) {
     return typeof serie[campo.nombre] === "number" && isFinite(serie[campo.nombre]);
   });
 }

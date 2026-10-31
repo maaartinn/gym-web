@@ -651,19 +651,14 @@ button {
   word-break: break-word;
 }
 
-/* "Última vez: 40 kg x 10" */
-.ultima-vez {
-  margin: 4px 4px 0;
-  font-size: 0.95rem;
-  color: var(--color-texto-secundario);
-}
-
-/* Cada fila de serie es una rejilla: número, campos y casilla.
-   Hay ejercicios con un campo (reps o segundos) y con dos (kg y reps). */
+/* Cada fila de serie es una rejilla: número, "Anterior", campos y casilla.
+   Hay ejercicios con un campo (reps o segundos) y con dos (kg y reps).
+   Pensada para que quepa en un móvil de 360 px de ancho sin moverse
+   de lado: minmax(0, …) deja que las columnas se estrechen. */
 .fila-serie {
   display: grid;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-top: 6px;
   padding: 4px;
   border: 1px solid transparent;
@@ -671,14 +666,24 @@ button {
 }
 
 .fila-serie.campos-1 {
-  grid-template-columns: 44px 1fr 52px;
+  grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 48px;
 }
 
 .fila-serie.campos-2 {
-  grid-template-columns: 44px 1fr 1fr 52px;
+  grid-template-columns: 32px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 48px;
 }
 
-/* Fila de títulos: "Serie | kg | Reps | Hecha" */
+/* "40 × 10": lo de la serie con el mismo número la última vez. En color
+   secundario, para que se lea pero no compita con lo que se escribe. */
+.serie-anterior {
+  font-size: 0.9rem;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--color-texto-secundario);
+  overflow-wrap: anywhere;
+}
+
+/* Fila de títulos: "Serie | Anterior | kg | Reps | Hecha" */
 .cabecera-series {
   margin-top: 12px;
   padding-top: 0;
@@ -697,7 +702,7 @@ button {
 .campo-serie {
   width: 100%;
   min-width: 0;
-  padding: 12px 6px;
+  padding: 12px 4px;
   font-size: 1.1rem; /* 16px o más: así el iPhone no hace zoom al escribir */
   font-family: inherit;
   text-align: center;
@@ -1002,7 +1007,7 @@ button {
   border-color: var(--color-acento-borde);
 }
 
-/* La nota de la última vez, debajo de "Última vez: …" */
+/* La nota de la última vez, debajo del nombre del ejercicio */
 .ultima-nota {
   margin: 2px 4px 0;
   font-size: 0.95rem;
