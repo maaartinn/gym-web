@@ -14,7 +14,7 @@
 
 ## En curso
 
-- Nada. Falta probar en el iPhone el progreso por ejercicio, la marca "Récord" y el peso corporal.
+- Nada. Todo lo terminado está publicado y probado en el iPhone (25 de diciembre de 2026).
 
 ## Próximos pasos
 
