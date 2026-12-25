@@ -25,6 +25,7 @@ const CLAVE_ENTRENAMIENTO_EN_CURSO = "entrenamientoEnCurso";
 const CLAVE_PESOS = "pesos";
 const CLAVE_SUPLEMENTOS = "suplementos";
 const CLAVE_MARCAS_SUPLEMENTOS = "marcasSuplementos";
+const CLAVE_AJUSTES = "ajustes";
 
 // Convierte unos datos guardados con un formato antiguo al formato actual,
 // paso a paso: de la versión 0 a la 1, de la 1 a la 2...
@@ -2874,11 +2875,13 @@ document.addEventListener("visibilitychange", function () {
 //     empezar un día nuevo, todavía no tiene marcas.
 // "Hoy" es siempre el día según la hora local del móvil (claveHoy).
 // ============================================================
+// "hora" es la que se propone para su recordatorio. No cambiar los "id":
+// están en los datos guardados y en los recordatorios del Calendario.
 const MOMENTOS = [
-  { id: "manana", nombre: "Mañana" },
-  { id: "tarde", nombre: "Tarde" },
-  { id: "noche", nombre: "Noche" },
-  { id: "entrenamiento", nombre: "Con el entrenamiento" }
+  { id: "manana", nombre: "Mañana", hora: "08:00" },
+  { id: "tarde", nombre: "Tarde", hora: "16:00" },
+  { id: "noche", nombre: "Noche", hora: "22:00" },
+  { id: "entrenamiento", nombre: "Con el entrenamiento", hora: "18:00" }
 ];
 
 let diaEnSuplementos = null; // El "hoy" con el que se dibujó la lista
@@ -2964,6 +2967,7 @@ function pintarSuplementos() {
     contenedor.appendChild(lista);
   });
   document.getElementById("suplementos-vacio").hidden = suplementos.length > 0;
+  document.getElementById("boton-recordatorios").hidden = suplementos.length === 0;
   pintarResumenSuplementos();
 }
 
@@ -3165,10 +3169,219 @@ botonBorrarSuplemento.addEventListener("click", function () {
 
 
 // ============================================================
+// RECORDATORIOS EN EL CALENDARIO
+// La app no puede avisar por sí sola sin un servidor. En su lugar, crea
+// aquí mismo, en el móvil, un archivo de calendario (.ics) con un evento
+// diario y su alarma por cada momento del día que tenga suplementos. La
+// persona lo añade a su Calendario, y es el Calendario quien avisa.
+//
+// En "ajustes" se guardan las horas elegidas y un contador:
+//   { horasSuplementos: { manana: "08:00", ... }, secuenciaRecordatorios: 3 }
+// El contador sube cada vez que se crea el archivo: con él (SEQUENCE) y
+// con el identificador fijo de cada evento (UID), el Calendario puede
+// saber que es una versión nueva del mismo evento.
+// ============================================================
+const ARCHIVO_RECORDATORIOS = "recordatorios-suplementos.ics";
+
+const errorRecordatorios = document.getElementById("error-recordatorios");
+const exitoRecordatorios = document.getElementById("exito-recordatorios");
+const botonCompartirRecordatorios = document.getElementById("boton-compartir-recordatorios");
+
+let archivoRecordatorios = null; // El último creado, para poder compartirlo sin crear otro
+
+// Los ajustes guardados. Lo que falte se completa con lo que viene de serie.
+function leerAjustes() {
+  const guardados = leerDatos(CLAVE_AJUSTES) || {};
+  const horas = {};
+  MOMENTOS.forEach(function (momento) {
+    horas[momento.id] = momento.hora;
+  });
+  return {
+    ...guardados,
+    horasSuplementos: { ...horas, ...guardados.horasSuplementos },
+    secuenciaRecordatorios: guardados.secuenciaRecordatorios || 0
+  };
+}
+
+// "08:00", de 00:00 a 23:59
+function esHora(valor) {
+  return typeof valor === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(valor);
+}
+
+// Los momentos del día que tienen suplementos: [{ id, nombre, hora, suplementos }]
+function momentosConSuplementos() {
+  const suplementos = suplementosActuales();
+  return MOMENTOS.map(function (momento) {
+    return {
+      ...momento,
+      suplementos: suplementos.filter(function (suplemento) { return suplemento.momento === momento.id; })
+    };
+  }).filter(function (momento) {
+    return momento.suplementos.length > 0;
+  });
+}
+
+// ---------- El archivo .ics ----------
+
+// En un .ics, estos signos llevan una barra delante
+function textoIcs(texto) {
+  return texto.replace(/[\\;,]/g, "\\$&").replace(/\r?\n/g, "\\n");
+}
+
+// Una línea de un .ics ocupa 75 bytes como mucho; si es más larga, sigue
+// en la siguiente, que empieza con un espacio
+function partirLineaIcs(linea) {
+  const codificador = new TextEncoder();
+  let resultado = "";
+  let ocupado = 0;
+  for (const letra of linea) {
+    const bytes = codificador.encode(letra).length;
+    if (ocupado + bytes > 75) {
+      resultado += "\r\n ";
+      ocupado = 1;
+    }
+    resultado += letra;
+    ocupado += bytes;
+  }
+  return resultado;
+}
+
+// El texto del archivo. La hora va sin zona horaria ("flotante"), para que
+// el aviso suene a esa hora del reloj aunque se viaje.
+function crearIcs(momentos, horas, secuencia) {
+  const hoy = claveHoy().replace(/-/g, "");
+  const ahora = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, ""); // "20261020T083000Z"
+  const lineas = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//OneStep//Suplementos//ES", "CALSCALE:GREGORIAN"];
+
+  momentos.forEach(function (momento) {
+    const titulo = textoIcs("Suplementos (" + momento.nombre + ")");
+    const descripcion = momento.suplementos.map(function (suplemento) {
+      return suplemento.nombre + (suplemento.cantidad ? ": " + suplemento.cantidad : "");
+    }).join("\n");
+    lineas.push(
+      "BEGIN:VEVENT",
+      "UID:suplementos-" + momento.id + "@onestep",
+      "SEQUENCE:" + secuencia,
+      "DTSTAMP:" + ahora,
+      "LAST-MODIFIED:" + ahora,
+      "DTSTART:" + hoy + "T" + horas[momento.id].replace(":", "") + "00",
+      "DURATION:PT15M",
+      "RRULE:FREQ=DAILY",
+      "SUMMARY:" + titulo,
+      "DESCRIPTION:" + textoIcs(descripcion),
+      "TRANSP:TRANSPARENT", // No sale como "ocupado"
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "DESCRIPTION:" + titulo,
+      "TRIGGER:PT0S", // Justo a la hora del evento
+      "END:VALARM",
+      "END:VEVENT"
+    );
+  });
+
+  lineas.push("END:VCALENDAR");
+  return lineas.map(partirLineaIcs).join("\r\n") + "\r\n";
+}
+
+// ---------- Descargar o compartir ----------
+
+// Si la app está abierta desde el icono de la pantalla de inicio. Ahí las
+// descargas del iPhone no funcionan bien, y se usa el menú de compartir.
+function abiertaDesdeElIcono() {
+  return navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+}
+
+function sePuedeCompartir(archivo) {
+  return Boolean(navigator.canShare) && navigator.canShare({ files: [archivo] });
+}
+
+function compartirRecordatorios() {
+  return navigator.share({ files: [archivoRecordatorios] }).catch(function (error) {
+    if (error.name !== "AbortError") { // AbortError: se cerró el menú, no pasa nada
+      mostrarError(errorRecordatorios, "No se ha podido compartir el archivo. Prueba a abrir la app en Safari y créalo desde allí.");
+    }
+  });
+}
+
+// ---------- Pantalla ----------
+
+function abrirRecordatorios() {
+  const horas = leerAjustes().horasSuplementos;
+  const contenedor = document.getElementById("horas-recordatorios");
+  contenedor.innerHTML = "";
+  momentosConSuplementos().forEach(function (momento) {
+    const etiqueta = document.createElement("label");
+    etiqueta.className = "hora-recordatorio";
+    const nombre = document.createElement("span");
+    nombre.textContent = momento.nombre;
+    const campo = document.createElement("input");
+    campo.type = "time";
+    campo.className = "campo campo-fecha";
+    campo.value = horas[momento.id];
+    campo.dataset.momento = momento.id;
+    // Si se cambia una hora, el archivo ya creado no vale
+    campo.addEventListener("input", olvidarRecordatorios);
+    etiqueta.appendChild(nombre);
+    etiqueta.appendChild(campo);
+    contenedor.appendChild(etiqueta);
+  });
+  document.getElementById("paso-abrir-archivo").textContent = abiertaDesdeElIcono()
+    ? "En el menú de compartir, elige Calendario si aparece. Si no, elige «Guardar en Archivos» y abre el archivo desde la app Archivos."
+    : "Cuando se descargue, abre el archivo desde las descargas de Safari (el botón con una flecha hacia abajo).";
+  olvidarRecordatorios();
+}
+
+function olvidarRecordatorios() {
+  archivoRecordatorios = null;
+  errorRecordatorios.hidden = true;
+  exitoRecordatorios.hidden = true;
+  botonCompartirRecordatorios.hidden = true;
+}
+
+document.getElementById("formulario-recordatorios").addEventListener("submit", function (evento) {
+  evento.preventDefault(); // Que el formulario no recargue la página
+  olvidarRecordatorios();
+
+  const ajustes = leerAjustes();
+  for (const campo of document.querySelectorAll("#horas-recordatorios input")) {
+    const hora = campo.value.slice(0, 5); // Por si el navegador añade los segundos
+    if (!esHora(hora)) {
+      mostrarError(errorRecordatorios, "Elige una hora para cada momento del día.");
+      return;
+    }
+    ajustes.horasSuplementos[campo.dataset.momento] = hora;
+  }
+  ajustes.secuenciaRecordatorios++;
+  if (!guardarDatos(CLAVE_AJUSTES, ajustes)) {
+    mostrarError(errorRecordatorios, "No se han podido guardar las horas. Puede que tu navegador no permita guardar datos.");
+    return;
+  }
+
+  const texto = crearIcs(momentosConSuplementos(), ajustes.horasSuplementos, ajustes.secuenciaRecordatorios);
+  archivoRecordatorios = new File([texto], ARCHIVO_RECORDATORIOS, { type: "text/calendar" });
+
+  const compartible = sePuedeCompartir(archivoRecordatorios);
+  if (abiertaDesdeElIcono() && compartible) {
+    compartirRecordatorios();
+  } else {
+    descargarArchivo(archivoRecordatorios);
+  }
+  exitoRecordatorios.textContent = "Archivo creado. Ahora añádelo al Calendario con los pasos de abajo.";
+  exitoRecordatorios.hidden = false;
+  botonCompartirRecordatorios.hidden = !compartible;
+});
+
+botonCompartirRecordatorios.addEventListener("click", function () {
+  errorRecordatorios.hidden = true;
+  compartirRecordatorios();
+});
+
+
+// ============================================================
 // COPIA DE SEGURIDAD
 // "Exportar" crea un archivo con las rutinas, los ejercicios propios, los
-// entrenamientos, los pesos y los suplementos (con sus marcas). "Importar"
-// lo lee y reemplaza los datos actuales.
+// entrenamientos, los pesos, los suplementos (con sus marcas) y los
+// ajustes (las horas de los recordatorios). "Importar" lo lee y reemplaza los datos actuales.
 // El archivo lleva el número de versión del formato, así que una copia
 // antigua se puede convertir al formato nuevo con actualizarFormato().
 // El entrenamiento en curso (si lo hay) no entra en la copia ni se toca.
@@ -3176,11 +3389,11 @@ botonBorrarSuplemento.addEventListener("click", function () {
 const TIPO_COPIA = "copia-de-seguridad-mi-app-gym";
 
 // Los datos que entran en la copia, y cómo se comprueba cada elemento
-const CLAVES_COPIA = [CLAVE_MIS_RUTINAS, CLAVE_MIS_EJERCICIOS, CLAVE_ENTRENAMIENTOS, CLAVE_PESOS, CLAVE_SUPLEMENTOS, CLAVE_MARCAS_SUPLEMENTOS];
+const CLAVES_COPIA = [CLAVE_MIS_RUTINAS, CLAVE_MIS_EJERCICIOS, CLAVE_ENTRENAMIENTOS, CLAVE_PESOS, CLAVE_SUPLEMENTOS, CLAVE_MARCAS_SUPLEMENTOS, CLAVE_AJUSTES];
 
 // Lo que se añadió a la app más tarde: una copia antigua puede no tenerlo.
 // No es un error: al importarla, esos datos del dispositivo no se tocan.
-const CLAVES_OPCIONALES = [CLAVE_PESOS, CLAVE_SUPLEMENTOS, CLAVE_MARCAS_SUPLEMENTOS];
+const CLAVES_OPCIONALES = [CLAVE_PESOS, CLAVE_SUPLEMENTOS, CLAVE_MARCAS_SUPLEMENTOS, CLAVE_AJUSTES];
 
 // "1 rutina", "3 rutinas"...
 function cantidad(numero, singular, plural) {
@@ -3208,7 +3421,7 @@ function textoDatos(datos) {
 function datosActuales() {
   const datos = {};
   CLAVES_COPIA.forEach(function (clave) {
-    datos[clave] = leerLista(clave);
+    datos[clave] = clave === CLAVE_AJUSTES ? leerAjustes() : leerLista(clave); // Los ajustes no son una lista
   });
   return datos;
 }
@@ -3261,20 +3474,25 @@ async function exportarDatos() {
     }
   }
 
-  const enlace = document.createElement("a");
-  enlace.href = URL.createObjectURL(archivo);
-  enlace.download = nombreArchivo;
-  document.body.appendChild(enlace);
-  enlace.click();
-  enlace.remove();
-  setTimeout(function () {
-    URL.revokeObjectURL(enlace.href);
-  }, 10000);
-
+  descargarArchivo(archivo);
   mostrarExito("Copia descargada: " + nombreArchivo + ". Guárdala en un sitio seguro.");
 }
 
 document.getElementById("boton-exportar").addEventListener("click", exportarDatos);
+
+// Descarga un archivo creado en el móvil, con un enlace invisible
+function descargarArchivo(archivo) {
+  const enlace = document.createElement("a");
+  enlace.href = URL.createObjectURL(archivo);
+  enlace.download = archivo.name;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  // Se deja un minuto, porque Safari pregunta antes de descargar
+  setTimeout(function () {
+    URL.revokeObjectURL(enlace.href);
+  }, 60000);
+}
 
 // ---------- Comprobar un archivo ----------
 
@@ -3348,6 +3566,12 @@ function esMarcaValida(marcas, posicion, lista) {
     lista.findIndex(function (otras) { return Boolean(otras) && otras.fecha === marcas.fecha; }) === posicion;
 }
 
+function sonAjustesValidos(ajustes) {
+  return Boolean(ajustes) && Boolean(ajustes.horasSuplementos) &&
+    MOMENTOS.every(function (momento) { return esHora(ajustes.horasSuplementos[momento.id]); }) &&
+    Number.isInteger(ajustes.secuenciaRecordatorios) && ajustes.secuenciaRecordatorios >= 0;
+}
+
 const COMPROBAR_COPIA = {};
 COMPROBAR_COPIA[CLAVE_PESOS] = esPesoValido;
 COMPROBAR_COPIA[CLAVE_SUPLEMENTOS] = esSuplementoValido;
@@ -3378,11 +3602,12 @@ function comprobarCopia(texto) {
     if (CLAVES_OPCIONALES.includes(clave) && copia.datos[clave] === undefined) {
       continue; // Copia antigua: no se pone en "datos", y al importar no se toca lo que haya
     }
-    const lista = actualizarFormato(clave, copia.version, copia.datos[clave]);
-    if (!esListaDe(lista, COMPROBAR_COPIA[clave])) {
+    const dato = actualizarFormato(clave, copia.version, copia.datos[clave]);
+    const valido = clave === CLAVE_AJUSTES ? sonAjustesValidos(dato) : esListaDe(dato, COMPROBAR_COPIA[clave]);
+    if (!valido) {
       return { error: "El archivo está dañado o incompleto. No se ha cambiado nada." };
     }
-    datos[clave] = lista;
+    datos[clave] = dato;
   }
   // Los suplementos y sus marcas van siempre juntos
   if (Boolean(datos[CLAVE_SUPLEMENTOS]) !== Boolean(datos[CLAVE_MARCAS_SUPLEMENTOS])) {
@@ -3432,6 +3657,15 @@ campoArchivo.addEventListener("change", async function () {
   if (!claves.includes(CLAVE_SUPLEMENTOS) && actuales[CLAVE_SUPLEMENTOS].length > 0) {
     seQuedan.push("suplementos");
   }
+  if (!claves.includes(CLAVE_AJUSTES) && actuales[CLAVE_AJUSTES].secuenciaRecordatorios > 0) {
+    seQuedan.push("horas de recordatorios");
+  }
+  // El contador de los recordatorios nunca baja: si bajara, el Calendario
+  // tomaría el próximo archivo por uno más antiguo
+  if (claves.includes(CLAVE_AJUSTES)) {
+    resultado.datos[CLAVE_AJUSTES].secuenciaRecordatorios = Math.max(
+      resultado.datos[CLAVE_AJUSTES].secuenciaRecordatorios, actuales[CLAVE_AJUSTES].secuenciaRecordatorios);
+  }
   CLAVES_OPCIONALES.forEach(function (clave) {
     if (!claves.includes(clave)) {
       delete actuales[clave];
@@ -3441,7 +3675,7 @@ campoArchivo.addEventListener("change", async function () {
   const seguro = confirm(
     "Se reemplazarán " + (seQuedan.length > 0 ? "" : "TODOS ") + "tus datos actuales (" + textoDatos(actuales) + ") " +
     "por los del archivo (" + textoDatos(resultado.datos) + "). " +
-    (seQuedan.length > 0 ? "El archivo no tiene " + seQuedan.join(" ni ") + ": los tuyos se quedan como están. " : "") +
+    (seQuedan.length > 0 ? "El archivo no tiene " + seQuedan.join(" ni ") + ": lo que tengas de eso se queda como está. " : "") +
     "Esto no se puede deshacer. ¿Continuar?"
   );
   if (!seguro) {
@@ -3586,6 +3820,7 @@ const PANTALLAS = {
   progreso: { id: "pantalla-progreso", padre: "inicio", alEntrar: abrirProgreso },
   peso: { id: "pantalla-peso", padre: "inicio", alEntrar: abrirPeso },
   suplementos: { id: "pantalla-suplementos", padre: "inicio", alEntrar: pintarSuplementos },
+  recordatorios: { id: "pantalla-recordatorios", padre: "suplementos", alEntrar: abrirRecordatorios },
   "suplemento-nuevo": {
     id: "pantalla-suplemento",
     padre: "suplementos",
@@ -3667,6 +3902,11 @@ function pantallaActual() {
       };
     }
     return recienTerminado ? PANTALLAS.inicio : PANTALLAS.historial;
+  }
+
+  // Sin suplementos no hay nada que recordar
+  if (nombre === "recordatorios" && suplementosActuales().length === 0) {
+    return PANTALLAS.suplementos;
   }
 
   // Editar un suplemento: "suplemento-editar-s123"

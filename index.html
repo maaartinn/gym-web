@@ -403,11 +403,38 @@
       <p class="vacio" id="suplementos-vacio">Todavía no has añadido ningún suplemento. Añade el primero para empezar a llevar tu registro.</p>
 
       <button class="boton-principal" data-ir-a="suplemento-nuevo">Añadir suplemento</button>
+      <!-- Solo se ve si hay algún suplemento -->
+      <button class="boton-opcion boton-ventana" id="boton-recordatorios" data-ir-a="recordatorios">Crear recordatorios en el Calendario</button>
 
       <div id="zona-resumen-suplementos">
         <h3>Últimos 7 días</h3>
         <ul class="ultimos-ejercicio" id="resumen-suplementos"></ul>
       </div>
+    </section>
+
+    <!-- Pantalla para crear los recordatorios del Calendario -->
+    <section class="pantalla" id="pantalla-recordatorios" hidden>
+      <button class="boton-volver">← Volver</button>
+      <h2>Recordatorios</h2>
+      <p class="explicacion">Elige la hora de cada aviso. Se repetirá todos los días.</p>
+
+      <form id="formulario-recordatorios" novalidate>
+        <!-- Una hora por cada momento con suplementos. Las pone app.js -->
+        <div class="horas-recordatorios" id="horas-recordatorios"></div>
+        <p class="error" id="error-recordatorios" role="alert" hidden></p>
+        <button class="boton-principal" type="submit">Crear archivo</button>
+      </form>
+      <!-- Salen después de crear el archivo -->
+      <p class="exito" id="exito-recordatorios" role="status" hidden></p>
+      <button class="boton-opcion boton-ventana" id="boton-compartir-recordatorios" hidden>Compartir el archivo</button>
+
+      <h3>Cómo añadirlo en el iPhone</h3>
+      <ol class="pasos">
+        <li id="paso-abrir-archivo"></li>
+        <li>Toca «Añadir todo» y elige un calendario.</li>
+        <li>Si no sale esa opción, comparte el archivo por Mail, envíatelo a ti y ábrelo desde el correo.</li>
+      </ol>
+      <p class="nota-recordatorios">Si cambias un horario o tus suplementos, vuelve a crear el archivo y añádelo otra vez. Si entonces te salen avisos repetidos, borra los antiguos en Calendario.</p>
     </section>
 
     <!-- Pantalla para añadir un suplemento (y también para editarlo) -->

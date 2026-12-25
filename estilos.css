@@ -1181,6 +1181,41 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+/* Recordatorios: el momento a la izquierda y su hora a la derecha */
+.horas-recordatorios {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hora-recordatorio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.hora-recordatorio .campo {
+  flex-shrink: 0;
+  width: 130px;
+  height: 52px;
+}
+
+.pasos {
+  margin: 0;
+  padding-left: 24px;
+}
+
+.pasos li {
+  margin-bottom: 8px;
+}
+
+.nota-recordatorios {
+  margin: 14px 0 0;
+  color: var(--color-texto-secundario);
+}
+
 /* Los cuatro momentos del día, en dos columnas */
 .opciones-momento {
   display: grid;
