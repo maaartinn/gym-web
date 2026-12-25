@@ -1531,9 +1531,22 @@ function crearBloqueEjercicio(ejercicio) {
 
   const campos = camposDe(ejercicio.medicion);
   bloque.appendChild(crearCabeceraSeries(campos));
-  ejercicio.series.forEach(function (serie, posicion) {
-    bloque.appendChild(crearFilaSerie(serie, posicion + 1, campos, textoAnterior(anterior, posicion + 1)));
+  const mejorDeAntes = mejorSerieGuardada(ejercicio.id);
+  const filas = ejercicio.series.map(function (serie, posicion) {
+    const fila = crearFilaSerie(serie, posicion + 1, campos, textoAnterior(anterior, posicion + 1), actualizarRecord);
+    bloque.appendChild(fila);
+    return fila;
   });
+  actualizarRecord();
+
+  // Muestra "Récord" en la serie que lo sea y lo esconde en las demás.
+  // Se llama al marcar o desmarcar una serie y al cambiar sus números.
+  function actualizarRecord() {
+    const record = posicionDelRecord(ejercicio, mejorDeAntes);
+    filas.forEach(function (fila, posicion) {
+      fila.querySelector(".marca-record").hidden = posicion !== record;
+    });
+  }
 
   // Vuelve a dibujar solo este bloque (al añadir o quitar una serie)
   function repintar() {
@@ -1578,9 +1591,31 @@ function crearCabeceraSeries(campos) {
   return fila;
 }
 
+// En qué posición está la serie que es un récord nuevo, o -1 si no hay.
+// Es la mejor de las hechas hoy, si supera a la mejor de los entrenamientos
+// guardados (más peso, o el mismo peso con más repeticiones). La primera
+// vez que se hace un ejercicio no hay récord: no hay nada con que comparar.
+function posicionDelRecord(ejercicio, mejorDeAntes) {
+  if (!mejorDeAntes) {
+    return -1;
+  }
+  const campos = camposDe(ejercicio.medicion);
+  let mejor = mejorDeAntes;
+  let posicionMejor = -1;
+  ejercicio.series.forEach(function (serie, posicion) {
+    const numeros = serie.hecha ? convertirSerie(serie, campos) : null;
+    if (numeros && esSerieConPeso(numeros) && esMejorSerie(numeros, mejor)) {
+      mejor = numeros;
+      posicionMejor = posicion;
+    }
+  });
+  return posicionMejor;
+}
+
 // Una fila de serie: número, lo de la última vez ("40 × 10" o "—"),
-// campos para escribir y casilla de "hecha"
-function crearFilaSerie(serie, numero, campos, anterior) {
+// campos para escribir, casilla de "hecha" y la marca "Récord" (escondida).
+// Cada vez que se cambia algo de la serie se llama a alCambiar.
+function crearFilaSerie(serie, numero, campos, anterior, alCambiar) {
   const fila = document.createElement("div");
   fila.className = "fila-serie campos-" + campos.length;
   fila.classList.toggle("serie-hecha", serie.hecha);
@@ -1608,6 +1643,7 @@ function crearFilaSerie(serie, numero, campos, anterior) {
     entrada.addEventListener("input", function () {
       serie[campo.nombre] = entrada.value;
       alCambiarEntrenamiento();
+      alCambiar();
     });
     fila.appendChild(entrada);
   });
@@ -1623,9 +1659,16 @@ function crearFilaSerie(serie, numero, campos, anterior) {
     serie.hecha = casilla.checked;
     fila.classList.toggle("serie-hecha", serie.hecha);
     alCambiarEntrenamiento();
+    alCambiar();
   });
   etiqueta.appendChild(casilla);
   fila.appendChild(etiqueta);
+
+  const marcaRecord = document.createElement("span");
+  marcaRecord.className = "marca-record";
+  marcaRecord.textContent = "Récord";
+  marcaRecord.hidden = true;
+  fila.appendChild(marcaRecord);
 
   return fila;
 }
@@ -2023,6 +2066,13 @@ function mejorSerie(series) {
   }, null);
 }
 
+// La mejor serie de un ejercicio en los entrenamientos guardados, o null
+function mejorSerieGuardada(idEjercicio) {
+  return mejorSerie(sesionesConPeso(idEjercicio).flatMap(function (sesion) {
+    return sesion.series;
+  }));
+}
+
 // Peso máximo que se podría levantar una sola vez, según la fórmula de Epley
 function maximoEstimado(serie) {
   return serie.kg * (1 + serie.reps / 30);
@@ -2094,7 +2144,7 @@ function mensajeSinGrafica(id, hayDatos) {
 // Los tres datos de arriba
 function pintarDatosEjercicio(sesiones) {
   const series = sesiones.flatMap(function (sesion) { return sesion.series; });
-  const mejor = mejorSerie(series);
+  const mejor = mejorSerie(series); // La misma regla que la marca "Récord"
   const ultima = sesiones[sesiones.length - 1].fecha;
   const esDeEsteAnio = ultima.getFullYear() === new Date().getFullYear();
 

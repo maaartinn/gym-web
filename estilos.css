@@ -747,6 +747,27 @@ button {
   color: var(--color-acento);
 }
 
+/* "Récord": etiqueta pequeña sobre el borde de la fila. No ocupa sitio en
+   la rejilla, así que nada se mueve cuando aparece. */
+.fila-serie {
+  position: relative;
+}
+
+.marca-record {
+  position: absolute;
+  top: -4px;
+  left: 10px;
+  padding: 0 7px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--color-acento);
+  background: var(--color-superficie);
+  border: 1px solid var(--color-acento-borde);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
 /* Botones "Añadir serie" y "Quitar serie" */
 .botones-series {
   display: flex;
