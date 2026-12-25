@@ -14,6 +14,7 @@
 - **Suplementos** (25 de diciembre de 2026): lista por momento del día, casilla "Tomado hoy", resumen de los últimos 7 días, e incluidos en la copia de seguridad.
 - **Progreso y "Récord" en los ejercicios sin peso** (25 de diciembre de 2026): por repeticiones o por segundos.
 - **Recordatorios de suplementos en el Calendario** (25 de diciembre de 2026): archivo .ics con un aviso diario por momento del día.
+- **Revisión de la copia de seguridad** (25 de diciembre de 2026): incluye todos los datos menos el entrenamiento a medias; probada con copias antiguas y archivos no válidos.
 
 ## En curso
 
