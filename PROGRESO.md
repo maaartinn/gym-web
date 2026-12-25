@@ -15,6 +15,7 @@
 - **Progreso y "Récord" en los ejercicios sin peso** (25 de diciembre de 2026): por repeticiones o por segundos.
 - **Recordatorios de suplementos en el Calendario** (25 de diciembre de 2026): archivo .ics con un aviso diario por momento del día.
 - **Revisión de la copia de seguridad** (25 de diciembre de 2026): incluye todos los datos menos el entrenamiento a medias; probada con copias antiguas, con archivos no válidos y en el iPhone.
+- **Número de versión a la vista** (25 de diciembre de 2026): "Versión 1.0-rc1", al final de "Copia de seguridad". Se cambia en `marca.js`.
 
 ## En curso
 

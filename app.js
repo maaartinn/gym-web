@@ -3715,6 +3715,10 @@ document.querySelectorAll("[data-nombre-app]").forEach(function (elemento) {
 });
 document.getElementById("logo-inicio").alt = NOMBRE_APP;
 
+// La versión de la app (VERSION_APP, también en marca.js), al final de
+// "Copia de seguridad"
+document.getElementById("version-app").textContent = "Versión " + VERSION_APP;
+
 
 // ============================================================
 // INICIO

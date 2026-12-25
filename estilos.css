@@ -1390,6 +1390,14 @@ button {
   color: var(--color-texto-secundario);
 }
 
+/* "Versión 1.0", al final de la pantalla */
+.version-app {
+  margin: 36px 0 0;
+  font-size: 0.8rem;
+  text-align: center;
+  color: var(--color-texto-secundario);
+}
+
 /* Mensaje de que algo salió bien (por ejemplo, "Datos importados").
    Lleva ✓ delante, para que no se distinga solo por el color. */
 .exito {
