@@ -997,6 +997,70 @@ button {
   white-space: nowrap;
 }
 
+/* ---------- Peso corporal ---------- */
+
+/* El peso y la fecha, uno al lado del otro */
+.campos-peso {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.campos-peso .etiqueta {
+  margin-top: 0;
+}
+
+/* En el iPhone, el campo de fecha tiene medidas y texto centrado propios */
+.campo-fecha {
+  min-width: 0;
+  min-height: 52px;
+}
+
+.campo-fecha::-webkit-date-and-time-value {
+  text-align: left;
+}
+
+.peso-editando {
+  margin: 0 0 14px;
+  font-weight: 600;
+}
+
+.peso-existente {
+  margin: 12px 0 0;
+  color: var(--color-texto-secundario);
+}
+
+/* Aquí todos los títulos caben en una línea, y es el texto de abajo el que
+   puede ocupar dos: los valores se alinean por arriba */
+.datos-peso .dato dt {
+  flex: none;
+}
+
+/* Cada registro: peso y día a la izquierda, botones a la derecha */
+.registro-peso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.registro-textos {
+  flex: 1;
+  min-width: 0;
+}
+
+.registro-dia {
+  font-size: 0.9rem;
+  color: var(--color-texto-secundario);
+}
+
+.registro-dia::first-letter {
+  text-transform: uppercase;
+}
+
+.registro-peso .boton-quitar {
+  min-height: 44px;
+}
+
 /* ---------- Progreso (calendario) ---------- */
 
 /* Recuadro con todo el calendario */

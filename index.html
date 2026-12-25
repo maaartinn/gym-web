@@ -54,6 +54,7 @@
         <button class="boton-grande" data-ir-a="entrenar">Empezar entrenamiento</button>
         <button class="boton-grande" data-ir-a="historial">Historial</button>
         <button class="boton-grande" data-ir-a="progreso">Progreso</button>
+        <button class="boton-grande" data-ir-a="peso">Peso</button>
       </div>
 
       <button class="boton-opcion boton-copia" data-ir-a="copia">Copia de seguridad</button>
@@ -321,6 +322,55 @@
       <div id="zona-ultimos">
         <h3>Últimos entrenamientos</h3>
         <ul class="ultimos-ejercicio" id="ultimos-ejercicio"></ul>
+      </div>
+    </section>
+
+    <!-- Pantalla del peso corporal -->
+    <section class="pantalla" id="pantalla-peso" hidden>
+      <button class="boton-volver">← Volver</button>
+      <h2>Peso</h2>
+
+      <form id="formulario-peso" novalidate>
+        <!-- Solo se ve al editar un registro de la lista -->
+        <p class="peso-editando" id="peso-editando" hidden></p>
+        <div class="campos-peso">
+          <div>
+            <label class="etiqueta" for="campo-peso">Peso (kg)</label>
+            <input class="campo" type="text" inputmode="decimal" id="campo-peso" placeholder="Por ejemplo: 72,5" autocomplete="off">
+          </div>
+          <div>
+            <label class="etiqueta" for="campo-fecha-peso">Fecha</label>
+            <input class="campo campo-fecha" type="date" id="campo-fecha-peso">
+          </div>
+        </div>
+        <!-- Solo se ve si ya hay un registro en la fecha elegida -->
+        <p class="peso-existente" id="peso-existente" role="status" hidden></p>
+        <p class="error" id="error-peso" role="alert" hidden></p>
+        <button class="boton-principal" type="submit" id="boton-guardar-peso">Guardar</button>
+        <button class="boton-opcion boton-ventana" type="button" id="boton-cancelar-peso" hidden>Cancelar</button>
+      </form>
+
+      <dl class="datos-ejercicio datos-peso">
+        <div class="dato">
+          <dt>Último</dt>
+          <dd class="dato-valor" id="peso-ultimo"></dd>
+          <dd class="dato-detalle" id="peso-ultimo-fecha"></dd>
+        </div>
+        <div class="dato">
+          <dt>Media</dt>
+          <dd class="dato-valor" id="peso-media"></dd>
+          <dd class="dato-detalle">últimos 7 días</dd>
+        </div>
+        <div class="dato">
+          <dt>Diferencia</dt>
+          <dd class="dato-valor" id="peso-diferencia"></dd>
+          <dd class="dato-detalle">con la semana anterior</dd>
+        </div>
+      </dl>
+
+      <div id="zona-registros-peso">
+        <h3>Registros</h3>
+        <ul class="ultimos-ejercicio" id="lista-pesos"></ul>
       </div>
     </section>
 

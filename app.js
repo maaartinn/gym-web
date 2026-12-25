@@ -22,6 +22,7 @@ const CLAVE_MIS_RUTINAS = "misRutinas";
 const CLAVE_MIS_EJERCICIOS = "misEjercicios";
 const CLAVE_ENTRENAMIENTOS = "entrenamientos";
 const CLAVE_ENTRENAMIENTO_EN_CURSO = "entrenamientoEnCurso";
+const CLAVE_PESOS = "pesos";
 
 // Convierte unos datos guardados con un formato antiguo al formato actual,
 // paso a paso: de la versión 0 a la 1, de la 1 a la 2...
@@ -2463,9 +2464,293 @@ document.getElementById("mes-siguiente").addEventListener("click", function () {
 
 
 // ============================================================
+// PESO CORPORAL
+// Una lista aparte con un registro por día: { fecha: "2026-10-20", kg: 72.5 }.
+// La fecha es el día según la hora local del móvil (claveDia), sin hora:
+// así no cambia aunque se viaje a otro país. Como hay uno por día, la
+// fecha sirve para identificar cada registro.
+// La app solo muestra números: nada de consejos ni valoraciones.
+// ============================================================
+const PESO_MINIMO = 20;
+const PESO_MAXIMO = 300;
+const PRIMERA_FECHA_PESO = "2000-01-01"; // Para avisar si se escribe mal el año
+
+const formularioPeso = document.getElementById("formulario-peso");
+const campoPeso = document.getElementById("campo-peso");
+const campoFechaPeso = document.getElementById("campo-fecha-peso");
+const errorPeso = document.getElementById("error-peso");
+
+let pesoEnEdicion = null;    // La fecha del registro que se edita, o null
+let hoyEnFormulario = null;  // El "hoy" con el que se preparó el formulario
+
+// ---------- Días ----------
+// Los días se escriben "2026-10-20": así se pueden comparar y ordenar como texto
+
+function claveHoy() {
+  return claveDia(new Date());
+}
+
+// "2026-10-20" → fecha, a mediodía (para que el cambio de hora no la mueva de día)
+function fechaDeClave(clave) {
+  const partes = clave.split("-").map(Number);
+  return new Date(partes[0], partes[1] - 1, partes[2], 12);
+}
+
+function restarDias(clave, dias) {
+  const fecha = fechaDeClave(clave);
+  fecha.setDate(fecha.getDate() - dias);
+  return claveDia(fecha);
+}
+
+// Si es un día que existe de verdad, bien escrito ("2026-02-30" no lo es)
+function esClaveDia(valor) {
+  return typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor) && claveDia(fechaDeClave(valor)) === valor;
+}
+
+// ---------- Datos ----------
+
+// Los registros, del más reciente al más antiguo
+function leerPesos() {
+  return leerLista(CLAVE_PESOS).slice().sort(function (a, b) {
+    return b.fecha.localeCompare(a.fecha);
+  });
+}
+
+function buscarPeso(fecha) {
+  return leerLista(CLAVE_PESOS).find(function (registro) {
+    return registro.fecha === fecha;
+  });
+}
+
+// Guarda un registro y quita el que hubiera ese día, para que nunca haya
+// dos. Si se está editando uno y se le cambia la fecha, quita también el
+// de la fecha antigua (fechaAnterior). Devuelve false si no se puede guardar.
+function guardarRegistroPeso(registro, fechaAnterior) {
+  const otros = leerLista(CLAVE_PESOS).filter(function (guardado) {
+    return guardado.fecha !== registro.fecha && guardado.fecha !== fechaAnterior;
+  });
+  otros.push(registro);
+  return guardarDatos(CLAVE_PESOS, otros);
+}
+
+// Media de los registros entre dos días (los dos incluidos). null si no hay ninguno.
+function mediaEntre(pesos, desde, hasta) {
+  const elegidos = pesos.filter(function (registro) {
+    return registro.fecha >= desde && registro.fecha <= hasta;
+  });
+  if (elegidos.length === 0) {
+    return null;
+  }
+  return elegidos.reduce(function (suma, registro) {
+    return suma + registro.kg;
+  }, 0) / elegidos.length;
+}
+
+// Media de los 7 días que acaban en "dia" (ese día y los 6 anteriores)
+function mediaSemanal(pesos, dia) {
+  return mediaEntre(pesos, restarDias(dia, 6), dia);
+}
+
+// ---------- Pantalla ----------
+
+function abrirPeso() {
+  prepararFormularioPeso();
+  pintarPeso();
+}
+
+// Deja el formulario listo para un registro nuevo, con la fecha de hoy
+function prepararFormularioPeso() {
+  pesoEnEdicion = null;
+  hoyEnFormulario = claveHoy();
+  campoPeso.value = "";
+  campoFechaPeso.max = hoyEnFormulario;
+  campoFechaPeso.value = hoyEnFormulario;
+  errorPeso.hidden = true;
+  actualizarFormularioPeso();
+}
+
+// Si ya hay un registro en la fecha elegida, lo dice y el botón pasa a "Actualizar"
+function actualizarFormularioPeso() {
+  const existente = buscarPeso(campoFechaPeso.value);
+  const editando = pesoEnEdicion !== null;
+  const aviso = document.getElementById("peso-existente");
+  aviso.hidden = !existente || existente.fecha === pesoEnEdicion;
+  if (existente) {
+    aviso.textContent = "Ya hay un registro de ese día: " + formatoNumero(existente.kg) + " kg";
+  }
+  const textoEditando = document.getElementById("peso-editando");
+  textoEditando.hidden = !editando;
+  if (editando) {
+    textoEditando.textContent = "Editando el registro del " + fechaLegible(fechaDeClave(pesoEnEdicion));
+  }
+  document.getElementById("boton-guardar-peso").textContent = existente || editando ? "Actualizar" : "Guardar";
+  document.getElementById("boton-cancelar-peso").hidden = !editando;
+}
+
+// Los datos y la lista (el formulario no se toca)
+function pintarPeso() {
+  const pesos = leerPesos();
+  pintarDatosPeso(pesos);
+  pintarListaPesos(pesos);
+}
+
+function pintarDatosPeso(pesos) {
+  const hoy = claveHoy();
+  const media = mediaSemanal(pesos, hoy);
+  const mediaAnterior = mediaSemanal(pesos, restarDias(hoy, 7));
+  const ultimo = pesos[0];
+
+  document.getElementById("peso-ultimo").textContent = ultimo ? formatoNumero(ultimo.kg) + " kg" : "—";
+  document.getElementById("peso-ultimo-fecha").textContent = ultimo ? fechaCortaConAnio(fechaDeClave(ultimo.fecha)) : "";
+  document.getElementById("peso-media").textContent = media === null ? "—" : textoUnDecimal(media) + " kg";
+  document.getElementById("peso-diferencia").textContent =
+    media === null || mediaAnterior === null ? "—" : textoConSigno(media - mediaAnterior) + " kg";
+}
+
+// Con un decimal y su signo: "+0,4", "-0,3", "0"
+function textoConSigno(numero) {
+  const texto = textoUnDecimal(Math.abs(numero));
+  if (texto === "0") {
+    return "0";
+  }
+  return (numero > 0 ? "+" : "-") + texto;
+}
+
+// "20 oct" o, si no es de este año, "20 oct 2025"
+function fechaCortaConAnio(fecha) {
+  const esDeEsteAnio = fecha.getFullYear() === new Date().getFullYear();
+  return fechaCorta(fecha) + (esDeEsteAnio ? "" : " " + fecha.getFullYear());
+}
+
+function pintarListaPesos(pesos) {
+  document.getElementById("zona-registros-peso").hidden = pesos.length === 0;
+  const lista = document.getElementById("lista-pesos");
+  lista.innerHTML = "";
+  pesos.forEach(function (registro) {
+    const fecha = fechaDeClave(registro.fecha);
+    const elemento = document.createElement("li");
+    elemento.className = "registro-peso";
+
+    const textos = document.createElement("div");
+    textos.className = "registro-textos";
+    const kg = document.createElement("p");
+    kg.className = "ultimos-fecha";
+    kg.textContent = formatoNumero(registro.kg) + " kg";
+    const dia = document.createElement("p");
+    dia.className = "registro-dia";
+    dia.textContent = fecha.toLocaleDateString("es-ES", { weekday: "long" }) + " " + fechaCortaConAnio(fecha);
+    textos.appendChild(kg);
+    textos.appendChild(dia);
+
+    elemento.appendChild(textos);
+    elemento.appendChild(crearBotonPequeno("boton-nota", "Editar", "Editar el registro del " + fechaLegible(fecha), function () {
+      editarPeso(registro);
+    }));
+    elemento.appendChild(crearBotonPequeno("boton-quitar", "Borrar", "Borrar el registro del " + fechaLegible(fecha), function () {
+      borrarPeso(registro);
+    }));
+    lista.appendChild(elemento);
+  });
+}
+
+// ---------- Guardar, editar y borrar ----------
+
+// "Editar": lleva el registro al formulario de arriba
+function editarPeso(registro) {
+  pesoEnEdicion = registro.fecha;
+  campoPeso.value = formatoNumero(registro.kg);
+  campoFechaPeso.value = registro.fecha;
+  errorPeso.hidden = true;
+  actualizarFormularioPeso();
+  window.scrollTo(0, 0);
+}
+
+function borrarPeso(registro) {
+  if (!confirm("¿Seguro que quieres borrar el registro del " + fechaLegible(fechaDeClave(registro.fecha)) +
+      " (" + formatoNumero(registro.kg) + " kg)? No se puede deshacer.")) {
+    return;
+  }
+  const quedan = leerLista(CLAVE_PESOS).filter(function (guardado) {
+    return guardado.fecha !== registro.fecha;
+  });
+  if (!guardarDatos(CLAVE_PESOS, quedan)) {
+    mostrarAvisoBreve("No se ha podido borrar");
+    return;
+  }
+  if (pesoEnEdicion === registro.fecha) {
+    prepararFormularioPeso(); // Se estaba editando justo ese
+  } else {
+    actualizarFormularioPeso();
+  }
+  pintarPeso();
+  mostrarAvisoBreve("Registro borrado");
+}
+
+formularioPeso.addEventListener("submit", function (evento) {
+  evento.preventDefault(); // Que el formulario no recargue la página
+
+  const kg = leerNumero(campoPeso.value, true);
+  if (kg === null || kg < PESO_MINIMO || kg > PESO_MAXIMO) {
+    mostrarError(errorPeso, "Escribe un peso entre " + PESO_MINIMO + " y " + PESO_MAXIMO + " kg, solo con números (por ejemplo, 72,5).");
+    return;
+  }
+  const fecha = campoFechaPeso.value;
+  if (!esClaveDia(fecha) || fecha < PRIMERA_FECHA_PESO || fecha > claveHoy()) {
+    mostrarError(errorPeso, "Elige una fecha válida, que no sea posterior a hoy.");
+    return;
+  }
+
+  // Al editar se puede cambiar la fecha. Si en la nueva ya había otro registro, se pregunta.
+  const existente = buscarPeso(fecha);
+  if (existente && pesoEnEdicion !== null && fecha !== pesoEnEdicion &&
+      !confirm("Ya hay un registro del " + fechaLegible(fechaDeClave(fecha)) + " (" + formatoNumero(existente.kg) + " kg). ¿Reemplazarlo por este?")) {
+    return;
+  }
+
+  const seActualiza = Boolean(existente) || pesoEnEdicion !== null;
+  if (!guardarRegistroPeso({ fecha: fecha, kg: Math.round(kg * 100) / 100 }, pesoEnEdicion)) {
+    mostrarError(errorPeso, "No se ha podido guardar. Puede que tu navegador no permita guardar datos.");
+    return;
+  }
+
+  document.activeElement.blur(); // Cierra el teclado del móvil
+  abrirPeso();
+  mostrarAvisoBreve(seActualiza ? "Peso actualizado" : "Peso guardado");
+});
+
+document.getElementById("boton-cancelar-peso").addEventListener("click", prepararFormularioPeso);
+
+campoPeso.addEventListener("input", function () {
+  errorPeso.hidden = true;
+});
+
+campoFechaPeso.addEventListener("change", function () {
+  errorPeso.hidden = true;
+  actualizarFormularioPeso();
+});
+
+// Si la app se quedó abierta en esta pantalla y ya es otro día, "hoy" se
+// pone al día: si no, el peso de hoy se guardaría encima del de ayer.
+// Si se había elegido otra fecha o se estaba editando, no se cambia.
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState !== "visible" || pantallaActual().id !== "pantalla-peso" || hoyEnFormulario === claveHoy()) {
+    return;
+  }
+  const teniaHoy = pesoEnEdicion === null && campoFechaPeso.value === hoyEnFormulario;
+  hoyEnFormulario = claveHoy();
+  campoFechaPeso.max = hoyEnFormulario;
+  if (teniaHoy) {
+    campoFechaPeso.value = hoyEnFormulario;
+    actualizarFormularioPeso();
+  }
+  pintarPeso();
+});
+
+
+// ============================================================
 // COPIA DE SEGURIDAD
-// "Exportar" crea un archivo con las rutinas, los ejercicios propios y
-// los entrenamientos. "Importar" lo lee y reemplaza los datos actuales.
+// "Exportar" crea un archivo con las rutinas, los ejercicios propios, los
+// entrenamientos y los pesos. "Importar" lo lee y reemplaza los datos actuales.
 // El archivo lleva el número de versión del formato, así que una copia
 // antigua se puede convertir al formato nuevo con actualizarFormato().
 // El entrenamiento en curso (si lo hay) no entra en la copia ni se toca.
@@ -2473,18 +2758,25 @@ document.getElementById("mes-siguiente").addEventListener("click", function () {
 const TIPO_COPIA = "copia-de-seguridad-mi-app-gym";
 
 // Los datos que entran en la copia, y cómo se comprueba cada elemento
-const CLAVES_COPIA = [CLAVE_MIS_RUTINAS, CLAVE_MIS_EJERCICIOS, CLAVE_ENTRENAMIENTOS];
+const CLAVES_COPIA = [CLAVE_MIS_RUTINAS, CLAVE_MIS_EJERCICIOS, CLAVE_ENTRENAMIENTOS, CLAVE_PESOS];
 
 // "1 rutina", "3 rutinas"...
 function cantidad(numero, singular, plural) {
   return numero === 1 ? "1 " + singular : numero + " " + plural;
 }
 
-// "2 rutinas, 1 ejercicio propio y 5 entrenamientos"
+// "2 rutinas, 1 ejercicio propio, 5 entrenamientos y 8 registros de peso".
+// (Una copia antigua no tiene pesos: entonces no se nombran.)
 function textoDatos(datos) {
-  return cantidad(datos[CLAVE_MIS_RUTINAS].length, "rutina", "rutinas") + ", " +
-    cantidad(datos[CLAVE_MIS_EJERCICIOS].length, "ejercicio propio", "ejercicios propios") + " y " +
-    cantidad(datos[CLAVE_ENTRENAMIENTOS].length, "entrenamiento", "entrenamientos");
+  const partes = [
+    cantidad(datos[CLAVE_MIS_RUTINAS].length, "rutina", "rutinas"),
+    cantidad(datos[CLAVE_MIS_EJERCICIOS].length, "ejercicio propio", "ejercicios propios"),
+    cantidad(datos[CLAVE_ENTRENAMIENTOS].length, "entrenamiento", "entrenamientos")
+  ];
+  if (datos[CLAVE_PESOS]) {
+    partes.push(cantidad(datos[CLAVE_PESOS].length, "registro de peso", "registros de peso"));
+  }
+  return partes.slice(0, -1).join(", ") + " y " + partes[partes.length - 1];
 }
 
 function datosActuales() {
@@ -2609,7 +2901,16 @@ function esEntrenamientoValido(entrenamiento) {
     });
 }
 
+// Un registro de peso: un día que existe y un número entre los límites.
+// Además, no puede haber otro del mismo día antes en la lista.
+function esPesoValido(registro, posicion, lista) {
+  return Boolean(registro) && esClaveDia(registro.fecha) &&
+    typeof registro.kg === "number" && registro.kg >= PESO_MINIMO && registro.kg <= PESO_MAXIMO &&
+    lista.findIndex(function (otro) { return otro.fecha === registro.fecha; }) === posicion;
+}
+
 const COMPROBAR_COPIA = {};
+COMPROBAR_COPIA[CLAVE_PESOS] = esPesoValido;
 COMPROBAR_COPIA[CLAVE_MIS_RUTINAS] = esRutinaValida;
 COMPROBAR_COPIA[CLAVE_MIS_EJERCICIOS] = esEjercicioValido;
 COMPROBAR_COPIA[CLAVE_ENTRENAMIENTOS] = esEntrenamientoValido;
@@ -2633,6 +2934,11 @@ function comprobarCopia(texto) {
 
   const datos = {};
   for (const clave of CLAVES_COPIA) {
+    // Las copias de antes de que existiera "Peso" no lo tienen: no es un
+    // error. No se pone en "datos", y al importar no se toca lo que haya.
+    if (clave === CLAVE_PESOS && copia.datos[clave] === undefined) {
+      continue;
+    }
     const lista = actualizarFormato(clave, copia.version, copia.datos[clave]);
     if (!esListaDe(lista, COMPROBAR_COPIA[clave])) {
       return { error: "El archivo está dañado o incompleto. No se ha cambiado nada." };
@@ -2673,22 +2979,33 @@ campoArchivo.addEventListener("change", async function () {
     return;
   }
 
+  // Solo se reemplaza lo que trae el archivo
+  const claves = Object.keys(resultado.datos);
+  const actuales = datosActuales();
+  const pesosActuales = actuales[CLAVE_PESOS].length;
+  const sinPesos = !claves.includes(CLAVE_PESOS);
+  if (sinPesos) {
+    delete actuales[CLAVE_PESOS];
+  }
+
   const seguro = confirm(
-    "Se reemplazarán TODOS tus datos actuales (" + textoDatos(datosActuales()) + ") " +
-    "por los del archivo (" + textoDatos(resultado.datos) + "). Esto no se puede deshacer. ¿Continuar?"
+    "Se reemplazarán " + (sinPesos ? "" : "TODOS ") + "tus datos actuales (" + textoDatos(actuales) + ") " +
+    "por los del archivo (" + textoDatos(resultado.datos) + "). " +
+    (sinPesos && pesosActuales > 0 ? "El archivo no tiene registros de peso: los tuyos se quedan como están. " : "") +
+    "Esto no se puede deshacer. ¿Continuar?"
   );
   if (!seguro) {
     return;
   }
 
   // Se guarda lo que había, para dejarlo como estaba si algo falla a medias
-  const anteriores = CLAVES_COPIA.map(leerDatos);
-  const todoGuardado = CLAVES_COPIA.every(function (clave) {
+  const anteriores = claves.map(leerDatos);
+  const todoGuardado = claves.every(function (clave) {
     return guardarDatos(clave, resultado.datos[clave]);
   });
 
   if (!todoGuardado) {
-    CLAVES_COPIA.forEach(function (clave, posicion) {
+    claves.forEach(function (clave, posicion) {
       if (anteriores[posicion] === null) {
         borrarDatos(clave);
       } else {
@@ -2817,6 +3134,7 @@ const PANTALLAS = {
   entrenamiento: { id: "pantalla-entrenamiento", padre: "inicio", alEntrar: pintarEntrenamiento },
   historial: { id: "pantalla-historial", padre: "inicio", alEntrar: pintarHistorial },
   progreso: { id: "pantalla-progreso", padre: "inicio", alEntrar: abrirProgreso },
+  peso: { id: "pantalla-peso", padre: "inicio", alEntrar: abrirPeso },
   copia: { id: "pantalla-copia", padre: "inicio", alEntrar: abrirCopia }
 };
 
