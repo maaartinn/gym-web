@@ -10,10 +10,11 @@
 - Instalable en el iPhone y uso sin conexión.
 - **Progreso por ejercicio** (25 de diciembre de 2026): mejor serie, máximo estimado, última vez, gráfica y últimos entrenamientos.
 - **Marca "Récord"** durante el entrenamiento (25 de diciembre de 2026).
+- **Peso corporal** (25 de diciembre de 2026): registro diario, medias, gráfica, lista con editar y borrar, e incluido en la copia de seguridad.
 
 ## En curso
 
-- Nada. Falta probar en el iPhone el progreso por ejercicio y la marca "Récord".
+- Nada. Falta probar en el iPhone el progreso por ejercicio, la marca "Récord" y el peso corporal.
 
 ## Próximos pasos
 

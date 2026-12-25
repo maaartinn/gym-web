@@ -2179,7 +2179,7 @@ function pintarUltimos(sesiones) {
   });
 }
 
-// ---------- La gráfica ----------
+// ---------- Las gráficas (progreso de un ejercicio y peso corporal) ----------
 // Un dibujo SVG (hecho con líneas y círculos, sin librerías). Aquí se
 // calcula dónde va cada cosa; los colores y grosores están en estilos.css.
 // Las medidas son las del dibujo, que después se adapta al ancho del móvil.
@@ -2224,39 +2224,35 @@ function marcasDePeso(minimo, maximo) {
   return marcas;
 }
 
-function pintarGrafica(sesiones) {
-  const datos = sesiones.map(function (sesion) {
-    return { fecha: sesion.fecha, kg: mejorSerie(sesion.series).kg };
-  });
-  const primero = datos[0];
-  const ultimo = datos[datos.length - 1];
-  const pesos = datos.map(function (dato) { return dato.kg; });
+// La fecha en el eje de abajo: con el año solo si la gráfica abarca varios
+function fechaDelEje(fecha, primera, ultima) {
+  const hayVariosAnios = primera.getFullYear() !== ultima.getFullYear();
+  return fechaCorta(fecha) + (hayVariosAnios ? " " + fecha.getFullYear() : "");
+}
+
+// La base de una gráfica: las líneas de fondo con sus pesos y las dos
+// fechas. Devuelve el dibujo (svg) y cómo pasar de fecha y peso a
+// posición, para añadir encima los puntos y las líneas.
+function crearBaseGrafica(pesos, primeraFecha, ultimaFecha, descripcion) {
   const marcas = marcasDePeso(Math.min(...pesos), Math.max(...pesos));
   const pesoAbajo = marcas[0];
   const pesoArriba = marcas[marcas.length - 1];
-  const tiempoTotal = ultimo.fecha - primero.fecha;
+  const tiempoTotal = ultimaFecha - primeraFecha;
 
   // De fecha y peso a posición en el dibujo. La distancia entre puntos
-  // depende de los días que pasaron entre un entrenamiento y otro.
+  // depende de los días que pasaron entre uno y otro.
   function posicionX(fecha) {
-    const parte = tiempoTotal > 0 ? (fecha - primero.fecha) / tiempoTotal : 0.5;
+    const parte = tiempoTotal > 0 ? (fecha - primeraFecha) / tiempoTotal : 0.5;
     return GRAFICA.izquierda + 6 + parte * (GRAFICA.derecha - GRAFICA.izquierda - 6);
   }
   function posicionY(kg) {
     return GRAFICA.abajo - (kg - pesoAbajo) / (pesoArriba - pesoAbajo) * (GRAFICA.abajo - GRAFICA.arriba);
   }
 
-  function fechaDelEje(fecha) {
-    const hayVariosAnios = primero.fecha.getFullYear() !== ultimo.fecha.getFullYear();
-    return fechaCorta(fecha) + (hayVariosAnios ? " " + fecha.getFullYear() : "");
-  }
-
   const svg = crearSvg("svg", "grafica-dibujo", {
     viewBox: "0 0 " + GRAFICA.ancho + " " + GRAFICA.alto,
     role: "img",
-    "aria-label": "Mejor peso de cada entrenamiento, en " + datos.length + " entrenamientos: de " +
-      formatoNumero(primero.kg) + " kg (" + fechaDelEje(primero.fecha) + ") a " +
-      formatoNumero(ultimo.kg) + " kg (" + fechaDelEje(ultimo.fecha) + ")"
+    "aria-label": descripcion
   });
 
   // Líneas horizontales con su peso a la izquierda
@@ -2266,9 +2262,25 @@ function pintarGrafica(sesiones) {
     svg.appendChild(crearSvg("text", "grafica-texto", { x: GRAFICA.izquierda - 8, y: y + 4, "text-anchor": "end" }, formatoNumero(kg)));
   });
 
-  // Fechas del primer y del último entrenamiento
-  svg.appendChild(crearSvg("text", "grafica-texto", { x: GRAFICA.izquierda, y: GRAFICA.alto - 6 }, fechaDelEje(primero.fecha)));
-  svg.appendChild(crearSvg("text", "grafica-texto", { x: GRAFICA.derecha, y: GRAFICA.alto - 6, "text-anchor": "end" }, fechaDelEje(ultimo.fecha)));
+  // La primera y la última fecha
+  svg.appendChild(crearSvg("text", "grafica-texto", { x: GRAFICA.izquierda, y: GRAFICA.alto - 6 }, fechaDelEje(primeraFecha, primeraFecha, ultimaFecha)));
+  svg.appendChild(crearSvg("text", "grafica-texto", { x: GRAFICA.derecha, y: GRAFICA.alto - 6, "text-anchor": "end" }, fechaDelEje(ultimaFecha, primeraFecha, ultimaFecha)));
+
+  return { svg: svg, posicionX: posicionX, posicionY: posicionY };
+}
+
+// La gráfica del progreso de un ejercicio: el mejor peso de cada entrenamiento
+function pintarGrafica(sesiones) {
+  const datos = sesiones.map(function (sesion) {
+    return { fecha: sesion.fecha, kg: mejorSerie(sesion.series).kg };
+  });
+  const primero = datos[0];
+  const ultimo = datos[datos.length - 1];
+  const descripcion = "Mejor peso de cada entrenamiento, en " + datos.length + " entrenamientos: de " +
+    formatoNumero(primero.kg) + " kg (" + fechaDelEje(primero.fecha, primero.fecha, ultimo.fecha) + ") a " +
+    formatoNumero(ultimo.kg) + " kg (" + fechaDelEje(ultimo.fecha, primero.fecha, ultimo.fecha) + ")";
+  const { svg, posicionX, posicionY } = crearBaseGrafica(
+    datos.map(function (dato) { return dato.kg; }), primero.fecha, ultimo.fecha, descripcion);
 
   // La línea y los puntos
   svg.appendChild(crearSvg("polyline", "grafica-linea", {
@@ -2591,6 +2603,7 @@ function actualizarFormularioPeso() {
 function pintarPeso() {
   const pesos = leerPesos();
   pintarDatosPeso(pesos);
+  pintarZonaGraficaPeso(pesos);
   pintarListaPesos(pesos);
 }
 
@@ -2652,6 +2665,68 @@ function pintarListaPesos(pesos) {
     lista.appendChild(elemento);
   });
 }
+
+// ---------- Gráfica ----------
+// Cada registro es un punto. La línea es la media semanal: para cada
+// registro, la media de ese día y los 6 anteriores.
+
+const DIAS_PERIODO = { "mes": 30, "tres-meses": 90, "todo": null }; // null = sin límite
+let periodoPeso = "mes";
+
+function pintarZonaGraficaPeso(pesos) {
+  const haySuficientes = pesos.length >= 2;
+  document.getElementById("zona-grafica-peso").hidden = !haySuficientes;
+  document.getElementById("mensaje-peso").hidden = haySuficientes;
+  if (!haySuficientes) {
+    return;
+  }
+
+  document.querySelectorAll("#periodos-peso .filtro").forEach(function (boton) {
+    boton.setAttribute("aria-pressed", String(boton.dataset.periodo === periodoPeso));
+  });
+
+  const dias = DIAS_PERIODO[periodoPeso];
+  const desde = dias === null ? "" : restarDias(claveHoy(), dias - 1);
+  const elegidos = pesos.filter(function (registro) {
+    return registro.fecha >= desde;
+  }).reverse(); // Del más antiguo al más reciente
+
+  const hayGrafica = elegidos.length >= 2;
+  document.getElementById("grafica-peso").hidden = !hayGrafica;
+  document.getElementById("leyenda-peso").hidden = !hayGrafica;
+  document.getElementById("periodo-sin-datos").hidden = hayGrafica;
+  if (hayGrafica) {
+    pintarGraficaPeso(elegidos.map(function (registro) {
+      // La media se calcula con todos los registros, también los de antes del periodo
+      return { fecha: fechaDeClave(registro.fecha), kg: registro.kg, media: mediaSemanal(pesos, registro.fecha) };
+    }));
+  }
+}
+
+function pintarGraficaPeso(datos) {
+  const primero = datos[0];
+  const ultimo = datos[datos.length - 1];
+  const numeros = datos.flatMap(function (dato) { return [dato.kg, dato.media]; });
+  const descripcion = "Peso de " + datos.length + " días, del " + fechaLegible(primero.fecha) + " (" + formatoNumero(primero.kg) +
+    " kg) al " + fechaLegible(ultimo.fecha) + " (" + formatoNumero(ultimo.kg) + " kg), con la media semanal";
+  const { svg, posicionX, posicionY } = crearBaseGrafica(numeros, primero.fecha, ultimo.fecha, descripcion);
+
+  datos.forEach(function (dato) {
+    svg.appendChild(crearSvg("circle", "grafica-dia", { cx: posicionX(dato.fecha), cy: posicionY(dato.kg), r: 3 }));
+  });
+  svg.appendChild(crearSvg("polyline", "grafica-linea", {
+    points: datos.map(function (dato) { return posicionX(dato.fecha) + "," + posicionY(dato.media); }).join(" ")
+  }));
+
+  document.getElementById("grafica-peso").replaceChildren(svg);
+}
+
+document.querySelectorAll("#periodos-peso .filtro").forEach(function (boton) {
+  boton.addEventListener("click", function () {
+    periodoPeso = boton.dataset.periodo;
+    pintarZonaGraficaPeso(leerPesos());
+  });
+});
 
 // ---------- Guardar, editar y borrar ----------
 

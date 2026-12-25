@@ -1010,10 +1010,13 @@ button {
   margin-top: 0;
 }
 
+.campos-peso .campo {
+  height: 52px;
+}
+
 /* En el iPhone, el campo de fecha tiene medidas y texto centrado propios */
 .campo-fecha {
   min-width: 0;
-  min-height: 52px;
 }
 
 .campo-fecha::-webkit-date-and-time-value {
@@ -1034,6 +1037,62 @@ button {
    puede ocupar dos: los valores se alinean por arriba */
 .datos-peso .dato dt {
   flex: none;
+}
+
+/* Botones para elegir el periodo de la gráfica */
+.periodos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 4px 12px;
+}
+
+.periodos .filtro {
+  padding: 10px 14px;
+}
+
+/* El peso de cada día: puntos discretos, para que destaque la línea */
+.grafica-dia {
+  fill: var(--color-texto-secundario);
+}
+
+/* Qué es el punto y qué es la línea */
+.grafica-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 10px 4px 0;
+  font-size: 0.85rem;
+  color: var(--color-texto-secundario);
+}
+
+.grafica-leyenda span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.leyenda-punto::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: var(--color-texto-secundario);
+  border-radius: 50%;
+}
+
+.leyenda-linea::before {
+  content: "";
+  width: 18px;
+  height: 2px;
+  background: var(--color-acento);
+  border-radius: 1px;
+}
+
+.grafica-vacia {
+  margin: 0;
+  padding: 24px 8px;
+  text-align: center;
+  color: var(--color-texto-secundario);
 }
 
 /* Cada registro: peso y día a la izquierda, botones a la derecha */

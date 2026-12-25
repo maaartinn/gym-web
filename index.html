@@ -368,6 +368,23 @@
         </div>
       </dl>
 
+      <div class="grafica" id="zona-grafica-peso">
+        <h3>Evolución (kg)</h3>
+        <div class="periodos" id="periodos-peso" role="group" aria-label="Periodo de la gráfica">
+          <button class="filtro" data-periodo="mes">1 mes</button>
+          <button class="filtro" data-periodo="tres-meses">3 meses</button>
+          <button class="filtro" data-periodo="todo">Todo</button>
+        </div>
+        <div id="grafica-peso"></div>
+        <p class="grafica-leyenda" id="leyenda-peso">
+          <span class="leyenda-punto">Peso del día</span>
+          <span class="leyenda-linea">Media semanal</span>
+        </p>
+        <p class="grafica-vacia" id="periodo-sin-datos">No hay suficientes registros en este periodo</p>
+      </div>
+      <!-- Sale en lugar de la gráfica cuando hay menos de 2 registros -->
+      <p class="vacio mensaje-progreso" id="mensaje-peso">Registra tu peso unos días para ver la evolución</p>
+
       <div id="zona-registros-peso">
         <h3>Registros</h3>
         <ul class="ultimos-ejercicio" id="lista-pesos"></ul>
