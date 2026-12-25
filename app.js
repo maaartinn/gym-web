@@ -2928,6 +2928,53 @@ function pintarSuplementos() {
     contenedor.appendChild(lista);
   });
   document.getElementById("suplementos-vacio").hidden = suplementos.length > 0;
+  pintarResumenSuplementos();
+}
+
+// Los suplementos que había un día: los de hoy son los de la lista; en un
+// día pasado, los que ya se habían añadido y aún no se habían borrado
+function suplementosDelDia(dia) {
+  if (dia === claveHoy()) {
+    return suplementosActuales();
+  }
+  return leerLista(CLAVE_SUPLEMENTOS).filter(function (suplemento) {
+    return suplemento.creado <= dia && (suplemento.borrado === null || suplemento.borrado > dia);
+  });
+}
+
+// "Hoy: 5 de 6", "Ayer: 6 de 6"... Un día en el que no había ninguno sale con "—"
+const DIAS_RESUMEN = 7;
+function pintarResumenSuplementos() {
+  const hoy = claveHoy();
+  const lista = document.getElementById("resumen-suplementos");
+  lista.innerHTML = "";
+  let hayAlguno = false;
+
+  for (let i = 0; i < DIAS_RESUMEN; i++) {
+    const dia = restarDias(hoy, i);
+    const tomados = tomadosEl(dia);
+    const habia = suplementosDelDia(dia);
+    const marcados = habia.filter(function (suplemento) {
+      return tomados.includes(suplemento.id);
+    });
+    hayAlguno = hayAlguno || habia.length > 0;
+
+    const fecha = fechaDeClave(dia);
+    const elemento = document.createElement("li");
+    elemento.className = "dia-suplementos";
+    const nombre = document.createElement("span");
+    nombre.className = "dia-suplementos-nombre";
+    nombre.textContent = i === 0 ? "Hoy" : i === 1 ? "Ayer" :
+      fecha.toLocaleDateString("es-ES", { weekday: "long" }) + " " + fechaCorta(fecha);
+    const cuenta = document.createElement("span");
+    cuenta.className = "dia-suplementos-cuenta";
+    cuenta.textContent = habia.length === 0 ? "—" : marcados.length + " de " + habia.length;
+    elemento.appendChild(nombre);
+    elemento.appendChild(cuenta);
+    lista.appendChild(elemento);
+  }
+
+  document.getElementById("zona-resumen-suplementos").hidden = !hayAlguno;
 }
 
 // Una fila: nombre y cantidad, "Editar" y la casilla "Tomado hoy"
@@ -2974,6 +3021,7 @@ function crearFilaSuplemento(suplemento, tomado) {
       return;
     }
     fila.classList.toggle("suplemento-tomado", casilla.checked);
+    pintarResumenSuplementos();
   });
   const texto = document.createElement("span");
   texto.textContent = "Tomado hoy";

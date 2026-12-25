@@ -11,10 +11,11 @@
 - **Progreso por ejercicio** (25 de diciembre de 2026): mejor serie, máximo estimado, última vez, gráfica y últimos entrenamientos.
 - **Marca "Récord"** durante el entrenamiento (25 de diciembre de 2026).
 - **Peso corporal** (25 de diciembre de 2026): registro diario, medias, gráfica, lista con editar y borrar, e incluido en la copia de seguridad.
+- **Suplementos** (25 de diciembre de 2026): lista por momento del día, casilla "Tomado hoy", resumen de los últimos 7 días, e incluidos en la copia de seguridad.
 
 ## En curso
 
-- Nada. Todo lo terminado está publicado y probado en el iPhone (25 de diciembre de 2026).
+- Nada. Falta publicar los suplementos y probarlos en el iPhone; todo lo demás está publicado y probado.
 
 ## Próximos pasos
 

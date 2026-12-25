@@ -1160,6 +1160,26 @@ button {
   accent-color: var(--color-acento);
 }
 
+/* Resumen: el día a la izquierda y "5 de 6" a la derecha */
+.dia-suplementos {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dia-suplementos-nombre::first-letter {
+  text-transform: uppercase;
+}
+
+.dia-suplementos-nombre {
+  display: block;
+}
+
+.dia-suplementos-cuenta {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Los cuatro momentos del día, en dos columnas */
 .opciones-momento {
   display: grid;
@@ -1167,9 +1187,19 @@ button {
   gap: 8px;
 }
 
+.opciones-medicion:has(.opciones-momento) {
+  margin-top: 24px;
+}
+
 .opciones-momento .opcion-medicion {
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 10px;
+}
+
+.opciones-momento .opcion-titulo {
+  min-width: 0;
+  font-size: 0.95rem;
+  line-height: 1.25;
 }
 
 /* ---------- Progreso (calendario) ---------- */
