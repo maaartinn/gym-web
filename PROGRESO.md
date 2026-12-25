@@ -15,7 +15,7 @@
 
 ## En curso
 
-- Nada. Falta publicar los suplementos y probarlos en el iPhone; todo lo demás está publicado y probado.
+- Nada. Todo lo terminado está publicado y probado en el iPhone (25 de diciembre de 2026). Queda por ver, al día siguiente, que las casillas de los suplementos salen vacías.
 
 ## Próximos pasos
 
