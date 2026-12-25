@@ -801,6 +801,181 @@ button {
   color: var(--color-texto-secundario);
 }
 
+/* ---------- Progreso de un ejercicio ---------- */
+
+/* El nombre de un ejercicio que se puede pulsar para ver su progreso */
+.enlace-ejercicio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: none;
+}
+
+.enlace-ejercicio .tarjeta-flecha {
+  line-height: 1;
+}
+
+/* En el detalle de una rutina se puede pulsar la fila entera: la zona que
+   responde al dedo (::after) ocupa todo el recuadro */
+.lista-ejercicios li:has(.enlace-ejercicio) {
+  position: relative;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.lista-ejercicios .enlace-ejercicio::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+
+.lista-ejercicios li:has(.enlace-ejercicio:active) {
+  background: var(--color-superficie-pulsada);
+}
+
+.bloque-titulo .enlace-ejercicio:active {
+  color: var(--color-texto-secundario);
+}
+
+/* Los tres datos de arriba, uno al lado del otro */
+.datos-ejercicio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 20px 0 0;
+}
+
+.dato {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px;
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: 14px;
+}
+
+/* flex: 1 empuja el valor hacia abajo: así los tres quedan a la misma
+   altura aunque un título ocupe dos líneas */
+.dato dt {
+  flex: 1;
+  font-size: 0.85rem;
+  line-height: 1.25;
+  color: var(--color-texto-secundario);
+}
+
+.dato dd {
+  margin: 0;
+}
+
+.dato-valor {
+  padding-top: 6px;
+  font-size: 1.2rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.dato-detalle {
+  font-size: 0.8rem;
+  color: var(--color-texto-secundario);
+}
+
+.grafica {
+  margin-top: 14px;
+  padding: 16px 12px 12px;
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: 16px;
+}
+
+.grafica h3 {
+  margin: 0 4px 10px;
+  font-size: 1rem;
+}
+
+.grafica-dibujo {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.grafica-guia {
+  stroke: var(--color-borde);
+  stroke-width: 1;
+}
+
+.grafica-linea {
+  fill: none;
+  stroke: var(--color-acento);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* El borde del color del fondo separa el punto de la línea */
+.grafica-punto {
+  fill: var(--color-acento);
+  stroke: var(--color-superficie);
+  stroke-width: 2;
+  paint-order: stroke;
+}
+
+.grafica-texto {
+  font-size: 12px;
+  fill: var(--color-texto-secundario);
+}
+
+.grafica-valor {
+  font-size: 13px;
+  font-weight: 700;
+  fill: var(--color-texto);
+}
+
+.mensaje-progreso {
+  margin-top: 14px;
+}
+
+.ultimos-ejercicio {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ultimos-ejercicio li {
+  padding: 12px 4px;
+  border-top: 1px solid var(--color-borde);
+}
+
+.ultimos-ejercicio p {
+  margin: 0;
+}
+
+.ultimos-fecha {
+  font-weight: 600;
+}
+
+/* Las series, seguidas; si no caben, pasan a la línea de abajo */
+.ultimos-series {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  color: var(--color-texto-secundario);
+  font-variant-numeric: tabular-nums;
+}
+
+.ultimos-series span {
+  white-space: nowrap;
+}
+
 /* ---------- Progreso (calendario) ---------- */
 
 /* Recuadro con todo el calendario */

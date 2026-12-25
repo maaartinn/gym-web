@@ -285,6 +285,45 @@
       <p class="vacio" id="historial-vacio">Todavía no has registrado ningún entrenamiento</p>
     </section>
 
+    <!-- Pantalla de progreso de un ejercicio: se abre al pulsar su nombre en
+         una rutina o en un entrenamiento guardado -->
+    <section class="pantalla" id="pantalla-ejercicio" hidden>
+      <button class="boton-volver">← Volver</button>
+      <h2>Progreso</h2>
+      <p class="resumen-rutina" id="ejercicio-nombre"></p>
+
+      <!-- Los tres datos de arriba. Los rellena app.js -->
+      <dl class="datos-ejercicio" id="datos-ejercicio">
+        <div class="dato">
+          <dt>Mejor serie</dt>
+          <dd class="dato-valor" id="mejor-serie-peso"></dd>
+          <dd class="dato-detalle" id="mejor-serie-reps"></dd>
+        </div>
+        <div class="dato">
+          <dt>Máximo estimado</dt>
+          <dd class="dato-valor" id="maximo-estimado"></dd>
+          <dd class="dato-detalle">1 repetición</dd>
+        </div>
+        <div class="dato">
+          <dt>Última vez</dt>
+          <dd class="dato-valor" id="ultima-vez-dia"></dd>
+          <dd class="dato-detalle" id="ultima-vez-detalle"></dd>
+        </div>
+      </dl>
+
+      <div class="grafica" id="zona-grafica">
+        <h3>Mejor peso de cada entrenamiento (kg)</h3>
+        <div id="grafica-ejercicio"></div>
+      </div>
+      <!-- Sale en lugar de la gráfica cuando no hay datos suficientes -->
+      <p class="vacio mensaje-progreso" id="mensaje-progreso"></p>
+
+      <div id="zona-ultimos">
+        <h3>Últimos entrenamientos</h3>
+        <ul class="ultimos-ejercicio" id="ultimos-ejercicio"></ul>
+      </div>
+    </section>
+
     <!-- Pantalla de progreso: calendario del mes -->
     <section class="pantalla" id="pantalla-progreso" hidden>
       <button class="boton-volver">← Volver</button>
