@@ -16,7 +16,7 @@
 
 ## En curso
 
-- Nada. Falta publicar el progreso de los ejercicios sin peso y probarlo en el iPhone; todo lo demás está publicado y probado. Queda por ver, al día siguiente, que las casillas de los suplementos salen vacías.
+- Nada. Todo lo terminado está publicado y probado en el iPhone (25 de diciembre de 2026). Queda por ver, al día siguiente, que las casillas de los suplementos salen vacías.
 
 ## Próximos pasos
 
