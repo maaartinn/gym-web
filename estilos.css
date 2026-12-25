@@ -1120,6 +1120,58 @@ button {
   min-height: 44px;
 }
 
+/* ---------- Suplementos ---------- */
+
+/* Cada suplemento: nombre y cantidad, "Editar" y la casilla */
+.fila-suplemento {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 6px 10px 16px;
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: 14px;
+}
+
+/* Marcado como tomado: además de la casilla marcada, fondo y borde de acento */
+.suplemento-tomado {
+  background: var(--color-acento-suave);
+  border-color: var(--color-acento-borde);
+}
+
+/* La casilla con "Tomado hoy" debajo: se puede pulsar todo */
+.casilla-tomado {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: var(--color-texto-secundario);
+  cursor: pointer;
+}
+
+.casilla-tomado input {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--color-acento);
+}
+
+/* Los cuatro momentos del día, en dos columnas */
+.opciones-momento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.opciones-momento .opcion-medicion {
+  gap: 10px;
+  padding: 10px 12px;
+}
+
 /* ---------- Progreso (calendario) ---------- */
 
 /* Recuadro con todo el calendario */

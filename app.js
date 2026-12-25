@@ -23,6 +23,8 @@ const CLAVE_MIS_EJERCICIOS = "misEjercicios";
 const CLAVE_ENTRENAMIENTOS = "entrenamientos";
 const CLAVE_ENTRENAMIENTO_EN_CURSO = "entrenamientoEnCurso";
 const CLAVE_PESOS = "pesos";
+const CLAVE_SUPLEMENTOS = "suplementos";
+const CLAVE_MARCAS_SUPLEMENTOS = "marcasSuplementos";
 
 // Convierte unos datos guardados con un formato antiguo al formato actual,
 // paso a paso: de la versión 0 a la 1, de la 1 a la 2...
@@ -2823,9 +2825,266 @@ document.addEventListener("visibilitychange", function () {
 
 
 // ============================================================
+// SUPLEMENTOS
+// La app solo registra lo que escribe cada persona: no recomienda nada,
+// ni cantidades, ni dice para qué sirve cada cosa.
+// Son dos listas:
+//   - suplementos: { id, nombre, cantidad, momento, creado, borrado }.
+//     "creado" y "borrado" son días ("2026-10-20"); borrado es null si no
+//     se ha borrado. Al borrar uno se apunta el día, en vez de quitarlo:
+//     así se sabe cuántos había cada día y los días pasados no cambian.
+//   - marcasSuplementos: { fecha: "2026-10-20", tomados: [ids] }, uno por
+//     día con alguna marca. Las casillas "se reinician" solas: al
+//     empezar un día nuevo, todavía no tiene marcas.
+// "Hoy" es siempre el día según la hora local del móvil (claveHoy).
+// ============================================================
+const MOMENTOS = [
+  { id: "manana", nombre: "Mañana" },
+  { id: "tarde", nombre: "Tarde" },
+  { id: "noche", nombre: "Noche" },
+  { id: "entrenamiento", nombre: "Con el entrenamiento" }
+];
+
+let diaEnSuplementos = null; // El "hoy" con el que se dibujó la lista
+
+// ---------- Datos ----------
+
+// Los suplementos que hay ahora (sin los borrados)
+function suplementosActuales() {
+  return leerLista(CLAVE_SUPLEMENTOS).filter(function (suplemento) {
+    return suplemento.borrado === null;
+  });
+}
+
+function buscarSuplemento(id) {
+  return suplementosActuales().find(function (suplemento) {
+    return suplemento.id === id;
+  });
+}
+
+// Los ids de los suplementos marcados un día
+function tomadosEl(dia) {
+  const marcas = leerLista(CLAVE_MARCAS_SUPLEMENTOS).find(function (guardadas) {
+    return guardadas.fecha === dia;
+  });
+  return marcas ? marcas.tomados : [];
+}
+
+// Marca o desmarca un suplemento en un día. Devuelve false si no se puede guardar.
+function marcarSuplemento(id, dia, tomado) {
+  const tomados = tomadosEl(dia).filter(function (marcado) {
+    return marcado !== id;
+  });
+  if (tomado) {
+    tomados.push(id);
+  }
+  const marcas = leerLista(CLAVE_MARCAS_SUPLEMENTOS).filter(function (guardadas) {
+    return guardadas.fecha !== dia;
+  });
+  if (tomados.length > 0) {
+    marcas.push({ fecha: dia, tomados: tomados });
+  }
+  return guardarDatos(CLAVE_MARCAS_SUPLEMENTOS, marcas);
+}
+
+// Guarda un suplemento: reemplaza el que tenga el mismo id o, si es nuevo, lo añade
+function guardarSuplemento(suplemento) {
+  const lista = leerLista(CLAVE_SUPLEMENTOS);
+  const posicion = lista.findIndex(function (guardado) {
+    return guardado.id === suplemento.id;
+  });
+  if (posicion >= 0) {
+    lista[posicion] = suplemento;
+  } else {
+    lista.push(suplemento);
+  }
+  return guardarDatos(CLAVE_SUPLEMENTOS, lista);
+}
+
+// ---------- La lista ----------
+
+function pintarSuplementos() {
+  diaEnSuplementos = claveHoy();
+  const suplementos = suplementosActuales();
+  const tomados = tomadosEl(diaEnSuplementos);
+
+  const contenedor = document.getElementById("lista-suplementos");
+  contenedor.innerHTML = "";
+  MOMENTOS.forEach(function (momento) {
+    const delMomento = suplementos.filter(function (suplemento) {
+      return suplemento.momento === momento.id;
+    });
+    if (delMomento.length === 0) {
+      return;
+    }
+    const titulo = document.createElement("h3");
+    titulo.textContent = momento.nombre;
+    contenedor.appendChild(titulo);
+    const lista = document.createElement("div");
+    lista.className = "lista-filas";
+    delMomento.forEach(function (suplemento) {
+      lista.appendChild(crearFilaSuplemento(suplemento, tomados.includes(suplemento.id)));
+    });
+    contenedor.appendChild(lista);
+  });
+  document.getElementById("suplementos-vacio").hidden = suplementos.length > 0;
+}
+
+// Una fila: nombre y cantidad, "Editar" y la casilla "Tomado hoy"
+function crearFilaSuplemento(suplemento, tomado) {
+  const fila = document.createElement("div");
+  fila.className = "fila-suplemento";
+  fila.classList.toggle("suplemento-tomado", tomado);
+
+  const textos = document.createElement("div");
+  textos.className = "fila-textos";
+  const nombre = document.createElement("span");
+  nombre.className = "fila-nombre";
+  nombre.textContent = suplemento.nombre;
+  textos.appendChild(nombre);
+  if (suplemento.cantidad) {
+    const cantidadTomada = document.createElement("span");
+    cantidadTomada.className = "fila-detalle";
+    cantidadTomada.textContent = suplemento.cantidad;
+    textos.appendChild(cantidadTomada);
+  }
+  fila.appendChild(textos);
+
+  fila.appendChild(crearBotonPequeno("boton-nota", "Editar", "Editar " + suplemento.nombre, function () {
+    irA("suplemento-editar-" + suplemento.id);
+  }));
+
+  const etiqueta = document.createElement("label");
+  etiqueta.className = "casilla-tomado";
+  const casilla = document.createElement("input");
+  casilla.type = "checkbox";
+  casilla.checked = tomado;
+  casilla.setAttribute("aria-label", suplemento.nombre + ", tomado hoy");
+  casilla.addEventListener("change", function () {
+    // Si la lista se dibujó ayer (la app se quedó abierta a medianoche),
+    // no se marca nada: se enseña la lista de hoy, sin marcas
+    if (diaEnSuplementos !== claveHoy()) {
+      pintarSuplementos();
+      mostrarAvisoBreve("Ha empezado un día nuevo");
+      return;
+    }
+    if (!marcarSuplemento(suplemento.id, diaEnSuplementos, casilla.checked)) {
+      casilla.checked = !casilla.checked;
+      mostrarAvisoBreve("No se ha podido guardar");
+      return;
+    }
+    fila.classList.toggle("suplemento-tomado", casilla.checked);
+  });
+  const texto = document.createElement("span");
+  texto.textContent = "Tomado hoy";
+  etiqueta.appendChild(casilla);
+  etiqueta.appendChild(texto);
+  fila.appendChild(etiqueta);
+  return fila;
+}
+
+// Al volver a la app otro día, se dibuja la lista del día nuevo
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "visible" && pantallaActual().id === "pantalla-suplementos" && diaEnSuplementos !== claveHoy()) {
+    pintarSuplementos();
+  }
+});
+
+// ---------- Añadir, editar y borrar ----------
+// Añadir y editar usan la misma pantalla
+
+const campoNombreSuplemento = document.getElementById("nombre-suplemento");
+const campoCantidadSuplemento = document.getElementById("cantidad-suplemento");
+const errorSuplemento = document.getElementById("error-suplemento");
+const botonGuardarSuplemento = document.getElementById("boton-guardar-suplemento");
+const botonBorrarSuplemento = document.getElementById("boton-borrar-suplemento");
+
+let suplementoEnEdicion = null; // null = uno nuevo
+
+// Las opciones de momento del día, con el mismo aspecto que las de "Crear ejercicio"
+MOMENTOS.forEach(function (momento) {
+  const opcion = document.createElement("label");
+  opcion.className = "opcion-medicion";
+  const boton = document.createElement("input");
+  boton.type = "radio";
+  boton.name = "momento";
+  boton.value = momento.id;
+  const texto = document.createElement("span");
+  texto.className = "opcion-titulo";
+  texto.textContent = momento.nombre;
+  opcion.appendChild(boton);
+  opcion.appendChild(texto);
+  document.getElementById("opciones-momento").appendChild(opcion);
+});
+
+function abrirFormularioSuplemento(suplemento) {
+  suplementoEnEdicion = suplemento;
+  document.getElementById("titulo-suplemento").textContent = suplemento ? "Editar suplemento" : "Añadir suplemento";
+  campoNombreSuplemento.value = suplemento ? suplemento.nombre : "";
+  campoCantidadSuplemento.value = suplemento ? suplemento.cantidad : "";
+  const momento = suplemento ? suplemento.momento : MOMENTOS[0].id;
+  document.querySelectorAll("#opciones-momento input").forEach(function (boton) {
+    boton.checked = boton.value === momento;
+  });
+  document.getElementById("acciones-suplemento").hidden = !suplemento;
+  errorSuplemento.hidden = true;
+  botonGuardarSuplemento.disabled = false;
+  botonBorrarSuplemento.disabled = false;
+}
+
+document.getElementById("formulario-suplemento").addEventListener("submit", function (evento) {
+  evento.preventDefault(); // Que el formulario no recargue la página
+  if (botonGuardarSuplemento.disabled) {
+    return; // Ya se ha guardado (por ejemplo, con un doble toque)
+  }
+
+  const nombre = campoNombreSuplemento.value.trim();
+  if (nombre === "") {
+    mostrarError(errorSuplemento, "Escribe el nombre del suplemento.");
+    return;
+  }
+
+  const suplemento = {
+    id: suplementoEnEdicion ? suplementoEnEdicion.id : "s" + Date.now(),
+    nombre: nombre,
+    cantidad: campoCantidadSuplemento.value.trim(),
+    momento: document.querySelector("#opciones-momento input:checked").value,
+    creado: suplementoEnEdicion ? suplementoEnEdicion.creado : claveHoy(),
+    borrado: null
+  };
+  if (!guardarSuplemento(suplemento)) {
+    mostrarError(errorSuplemento, "No se ha podido guardar. Puede que tu navegador no permita guardar datos.");
+    return;
+  }
+  botonGuardarSuplemento.disabled = true;
+  volver();
+});
+
+campoNombreSuplemento.addEventListener("input", function () {
+  errorSuplemento.hidden = true;
+});
+
+// "Borrar suplemento": no se quita de la lista guardada, solo se apunta
+// qué día se borró, para que el resumen de los días pasados siga bien
+botonBorrarSuplemento.addEventListener("click", function () {
+  if (!confirm("¿Seguro que quieres borrar «" + suplementoEnEdicion.nombre + "»? No se puede deshacer. Los días anteriores se quedan como están.")) {
+    return;
+  }
+  if (!guardarSuplemento({ ...suplementoEnEdicion, borrado: claveHoy() })) {
+    mostrarError(errorSuplemento, "No se ha podido borrar. Puede que tu navegador no permita guardar datos.");
+    return;
+  }
+  botonBorrarSuplemento.disabled = true;
+  mostrarAvisoBreve("Suplemento borrado");
+  volver();
+});
+
+
+// ============================================================
 // COPIA DE SEGURIDAD
 // "Exportar" crea un archivo con las rutinas, los ejercicios propios, los
-// entrenamientos y los pesos. "Importar" lo lee y reemplaza los datos actuales.
+// entrenamientos, los pesos y los suplementos (con sus marcas). "Importar"
+// lo lee y reemplaza los datos actuales.
 // El archivo lleva el número de versión del formato, así que una copia
 // antigua se puede convertir al formato nuevo con actualizarFormato().
 // El entrenamiento en curso (si lo hay) no entra en la copia ni se toca.
@@ -2833,7 +3092,11 @@ document.addEventListener("visibilitychange", function () {
 const TIPO_COPIA = "copia-de-seguridad-mi-app-gym";
 
 // Los datos que entran en la copia, y cómo se comprueba cada elemento
-const CLAVES_COPIA = [CLAVE_MIS_RUTINAS, CLAVE_MIS_EJERCICIOS, CLAVE_ENTRENAMIENTOS, CLAVE_PESOS];
+const CLAVES_COPIA = [CLAVE_MIS_RUTINAS, CLAVE_MIS_EJERCICIOS, CLAVE_ENTRENAMIENTOS, CLAVE_PESOS, CLAVE_SUPLEMENTOS, CLAVE_MARCAS_SUPLEMENTOS];
+
+// Lo que se añadió a la app más tarde: una copia antigua puede no tenerlo.
+// No es un error: al importarla, esos datos del dispositivo no se tocan.
+const CLAVES_OPCIONALES = [CLAVE_PESOS, CLAVE_SUPLEMENTOS, CLAVE_MARCAS_SUPLEMENTOS];
 
 // "1 rutina", "3 rutinas"...
 function cantidad(numero, singular, plural) {
@@ -2841,7 +3104,7 @@ function cantidad(numero, singular, plural) {
 }
 
 // "2 rutinas, 1 ejercicio propio, 5 entrenamientos y 8 registros de peso".
-// (Una copia antigua no tiene pesos: entonces no se nombran.)
+// (Lo que no tenga una copia antigua no se nombra.)
 function textoDatos(datos) {
   const partes = [
     cantidad(datos[CLAVE_MIS_RUTINAS].length, "rutina", "rutinas"),
@@ -2850,6 +3113,10 @@ function textoDatos(datos) {
   ];
   if (datos[CLAVE_PESOS]) {
     partes.push(cantidad(datos[CLAVE_PESOS].length, "registro de peso", "registros de peso"));
+  }
+  if (datos[CLAVE_SUPLEMENTOS]) {
+    const actuales = datos[CLAVE_SUPLEMENTOS].filter(function (suplemento) { return suplemento.borrado === null; });
+    partes.push(cantidad(actuales.length, "suplemento", "suplementos"));
   }
   return partes.slice(0, -1).join(", ") + " y " + partes[partes.length - 1];
 }
@@ -2984,8 +3251,23 @@ function esPesoValido(registro, posicion, lista) {
     lista.findIndex(function (otro) { return otro.fecha === registro.fecha; }) === posicion;
 }
 
+function esSuplementoValido(suplemento, posicion, lista) {
+  return Boolean(suplemento) && esTexto(suplemento.id) && esTexto(suplemento.nombre) && typeof suplemento.cantidad === "string" &&
+    MOMENTOS.some(function (momento) { return momento.id === suplemento.momento; }) &&
+    esClaveDia(suplemento.creado) && (suplemento.borrado === null || esClaveDia(suplemento.borrado)) &&
+    lista.findIndex(function (otro) { return Boolean(otro) && otro.id === suplemento.id; }) === posicion; // Sin ids repetidos
+}
+
+// Las marcas de un día: uno por fecha
+function esMarcaValida(marcas, posicion, lista) {
+  return Boolean(marcas) && esClaveDia(marcas.fecha) && esListaDe(marcas.tomados, esTexto) &&
+    lista.findIndex(function (otras) { return Boolean(otras) && otras.fecha === marcas.fecha; }) === posicion;
+}
+
 const COMPROBAR_COPIA = {};
 COMPROBAR_COPIA[CLAVE_PESOS] = esPesoValido;
+COMPROBAR_COPIA[CLAVE_SUPLEMENTOS] = esSuplementoValido;
+COMPROBAR_COPIA[CLAVE_MARCAS_SUPLEMENTOS] = esMarcaValida;
 COMPROBAR_COPIA[CLAVE_MIS_RUTINAS] = esRutinaValida;
 COMPROBAR_COPIA[CLAVE_MIS_EJERCICIOS] = esEjercicioValido;
 COMPROBAR_COPIA[CLAVE_ENTRENAMIENTOS] = esEntrenamientoValido;
@@ -3009,16 +3291,18 @@ function comprobarCopia(texto) {
 
   const datos = {};
   for (const clave of CLAVES_COPIA) {
-    // Las copias de antes de que existiera "Peso" no lo tienen: no es un
-    // error. No se pone en "datos", y al importar no se toca lo que haya.
-    if (clave === CLAVE_PESOS && copia.datos[clave] === undefined) {
-      continue;
+    if (CLAVES_OPCIONALES.includes(clave) && copia.datos[clave] === undefined) {
+      continue; // Copia antigua: no se pone en "datos", y al importar no se toca lo que haya
     }
     const lista = actualizarFormato(clave, copia.version, copia.datos[clave]);
     if (!esListaDe(lista, COMPROBAR_COPIA[clave])) {
       return { error: "El archivo está dañado o incompleto. No se ha cambiado nada." };
     }
     datos[clave] = lista;
+  }
+  // Los suplementos y sus marcas van siempre juntos
+  if (Boolean(datos[CLAVE_SUPLEMENTOS]) !== Boolean(datos[CLAVE_MARCAS_SUPLEMENTOS])) {
+    return { error: "El archivo está dañado o incompleto. No se ha cambiado nada." };
   }
   return { datos: datos };
 }
@@ -3057,16 +3341,23 @@ campoArchivo.addEventListener("change", async function () {
   // Solo se reemplaza lo que trae el archivo
   const claves = Object.keys(resultado.datos);
   const actuales = datosActuales();
-  const pesosActuales = actuales[CLAVE_PESOS].length;
-  const sinPesos = !claves.includes(CLAVE_PESOS);
-  if (sinPesos) {
-    delete actuales[CLAVE_PESOS];
+  const seQuedan = []; // Lo que hay en el dispositivo y no trae el archivo
+  if (!claves.includes(CLAVE_PESOS) && actuales[CLAVE_PESOS].length > 0) {
+    seQuedan.push("registros de peso");
   }
+  if (!claves.includes(CLAVE_SUPLEMENTOS) && actuales[CLAVE_SUPLEMENTOS].length > 0) {
+    seQuedan.push("suplementos");
+  }
+  CLAVES_OPCIONALES.forEach(function (clave) {
+    if (!claves.includes(clave)) {
+      delete actuales[clave];
+    }
+  });
 
   const seguro = confirm(
-    "Se reemplazarán " + (sinPesos ? "" : "TODOS ") + "tus datos actuales (" + textoDatos(actuales) + ") " +
+    "Se reemplazarán " + (seQuedan.length > 0 ? "" : "TODOS ") + "tus datos actuales (" + textoDatos(actuales) + ") " +
     "por los del archivo (" + textoDatos(resultado.datos) + "). " +
-    (sinPesos && pesosActuales > 0 ? "El archivo no tiene registros de peso: los tuyos se quedan como están. " : "") +
+    (seQuedan.length > 0 ? "El archivo no tiene " + seQuedan.join(" ni ") + ": los tuyos se quedan como están. " : "") +
     "Esto no se puede deshacer. ¿Continuar?"
   );
   if (!seguro) {
@@ -3210,6 +3501,12 @@ const PANTALLAS = {
   historial: { id: "pantalla-historial", padre: "inicio", alEntrar: pintarHistorial },
   progreso: { id: "pantalla-progreso", padre: "inicio", alEntrar: abrirProgreso },
   peso: { id: "pantalla-peso", padre: "inicio", alEntrar: abrirPeso },
+  suplementos: { id: "pantalla-suplementos", padre: "inicio", alEntrar: pintarSuplementos },
+  "suplemento-nuevo": {
+    id: "pantalla-suplemento",
+    padre: "suplementos",
+    alEntrar: function () { abrirFormularioSuplemento(null); }
+  },
   copia: { id: "pantalla-copia", padre: "inicio", alEntrar: abrirCopia }
 };
 
@@ -3286,6 +3583,20 @@ function pantallaActual() {
       };
     }
     return recienTerminado ? PANTALLAS.inicio : PANTALLAS.historial;
+  }
+
+  // Editar un suplemento: "suplemento-editar-s123"
+  const edicionSuplemento = nombre.match(/^suplemento-editar-(.+)$/);
+  if (edicionSuplemento) {
+    const suplemento = buscarSuplemento(edicionSuplemento[1]);
+    if (!suplemento) {
+      return PANTALLAS.suplementos;
+    }
+    return {
+      id: "pantalla-suplemento",
+      padre: "suplementos",
+      alEntrar: function () { abrirFormularioSuplemento(suplemento); }
+    };
   }
 
   // El progreso de un ejercicio: "ejercicio-press-banca"

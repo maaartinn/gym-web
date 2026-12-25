@@ -55,6 +55,7 @@
         <button class="boton-grande" data-ir-a="historial">Historial</button>
         <button class="boton-grande" data-ir-a="progreso">Progreso</button>
         <button class="boton-grande" data-ir-a="peso">Peso</button>
+        <button class="boton-grande" data-ir-a="suplementos">Suplementos</button>
       </div>
 
       <button class="boton-opcion boton-copia" data-ir-a="copia">Copia de seguridad</button>
@@ -389,6 +390,45 @@
         <h3>Registros</h3>
         <ul class="ultimos-ejercicio" id="lista-pesos"></ul>
       </div>
+    </section>
+
+    <!-- Pantalla de suplementos -->
+    <section class="pantalla" id="pantalla-suplementos" hidden>
+      <button class="boton-volver">← Volver</button>
+      <h2>Suplementos</h2>
+
+      <!-- Un grupo por momento del día. Lo rellena app.js -->
+      <div id="lista-suplementos"></div>
+      <p class="vacio" id="suplementos-vacio">Todavía no has añadido ningún suplemento. Añade el primero para empezar a llevar tu registro.</p>
+
+      <button class="boton-principal" data-ir-a="suplemento-nuevo">Añadir suplemento</button>
+    </section>
+
+    <!-- Pantalla para añadir un suplemento (y también para editarlo) -->
+    <section class="pantalla" id="pantalla-suplemento" hidden>
+      <button class="boton-volver">← Volver</button>
+      <h2 id="titulo-suplemento"></h2>
+
+      <form id="formulario-suplemento" novalidate>
+        <label class="etiqueta" for="nombre-suplemento">Nombre</label>
+        <input class="campo" type="text" id="nombre-suplemento" autocomplete="off" maxlength="60">
+
+        <label class="etiqueta" for="cantidad-suplemento">Cantidad <span class="opcional">(opcional)</span></label>
+        <input class="campo" type="text" id="cantidad-suplemento" placeholder="Por ejemplo: 5 g o 1 cápsula" autocomplete="off" maxlength="40">
+
+        <!-- Los momentos del día los pone app.js -->
+        <fieldset class="opciones-medicion">
+          <legend>¿En qué momento del día?</legend>
+          <div class="opciones-momento" id="opciones-momento"></div>
+        </fieldset>
+
+        <p class="error" id="error-suplemento" role="alert" hidden></p>
+        <button class="boton-principal" type="submit" id="boton-guardar-suplemento">Guardar</button>
+        <!-- Solo se ve al editar -->
+        <div class="acciones-rutina" id="acciones-suplemento">
+          <button class="boton-peligro" type="button" id="boton-borrar-suplemento">Borrar suplemento</button>
+        </div>
+      </form>
     </section>
 
     <!-- Pantalla de progreso: calendario del mes -->
