@@ -12,10 +12,11 @@
 - **Marca "Récord"** durante el entrenamiento (25 de diciembre de 2026).
 - **Peso corporal** (25 de diciembre de 2026): registro diario, medias, gráfica, lista con editar y borrar, e incluido en la copia de seguridad.
 - **Suplementos** (25 de diciembre de 2026): lista por momento del día, casilla "Tomado hoy", resumen de los últimos 7 días, e incluidos en la copia de seguridad.
+- **Progreso y "Récord" en los ejercicios sin peso** (25 de diciembre de 2026): por repeticiones o por segundos.
 
 ## En curso
 
-- Nada. Todo lo terminado está publicado y probado en el iPhone (25 de diciembre de 2026). Queda por ver, al día siguiente, que las casillas de los suplementos salen vacías.
+- Nada. Falta publicar el progreso de los ejercicios sin peso y probarlo en el iPhone; todo lo demás está publicado y probado. Queda por ver, al día siguiente, que las casillas de los suplementos salen vacías.
 
 ## Próximos pasos
 
@@ -23,4 +24,4 @@
 
 ## Ideas para versiones futuras
 
-- Progreso de los ejercicios sin peso (repeticiones o segundos).
+- Reorganizar la pantalla de inicio, que ya tiene seis botones grandes.

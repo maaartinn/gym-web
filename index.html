@@ -298,10 +298,11 @@
       <dl class="datos-ejercicio" id="datos-ejercicio">
         <div class="dato">
           <dt>Mejor serie</dt>
-          <dd class="dato-valor" id="mejor-serie-peso"></dd>
-          <dd class="dato-detalle" id="mejor-serie-reps"></dd>
+          <dd class="dato-valor" id="mejor-serie-valor"></dd>
+          <dd class="dato-detalle" id="mejor-serie-detalle"></dd>
         </div>
-        <div class="dato">
+        <!-- Solo se ve en los ejercicios con peso -->
+        <div class="dato" id="dato-maximo">
           <dt>Máximo estimado</dt>
           <dd class="dato-valor" id="maximo-estimado"></dd>
           <dd class="dato-detalle">1 repetición</dd>
@@ -314,7 +315,7 @@
       </dl>
 
       <div class="grafica" id="zona-grafica">
-        <h3>Mejor peso de cada entrenamiento (kg)</h3>
+        <h3 id="titulo-grafica"></h3>
         <div id="grafica-ejercicio"></div>
       </div>
       <!-- Sale en lugar de la gráfica cuando no hay datos suficientes -->

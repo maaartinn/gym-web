@@ -1534,7 +1534,7 @@ function crearBloqueEjercicio(ejercicio) {
 
   const campos = camposDe(ejercicio.medicion);
   bloque.appendChild(crearCabeceraSeries(campos));
-  const mejorDeAntes = mejorSerieGuardada(ejercicio.id);
+  const mejorDeAntes = mejorSerieGuardada(ejercicio.id, ejercicio.medicion);
   const filas = ejercicio.series.map(function (serie, posicion) {
     const fila = crearFilaSerie(serie, posicion + 1, campos, textoAnterior(anterior, posicion + 1), actualizarRecord);
     bloque.appendChild(fila);
@@ -1596,7 +1596,7 @@ function crearCabeceraSeries(campos) {
 
 // En qué posición está la serie que es un récord nuevo, o -1 si no hay.
 // Es la mejor de las hechas hoy, si supera a la mejor de los entrenamientos
-// guardados (más peso, o el mismo peso con más repeticiones). La primera
+// guardados (la misma regla que en "Progreso": esMejorSerie). La primera
 // vez que se hace un ejercicio no hay récord: no hay nada con que comparar.
 function posicionDelRecord(ejercicio, mejorDeAntes) {
   if (!mejorDeAntes) {
@@ -1607,7 +1607,7 @@ function posicionDelRecord(ejercicio, mejorDeAntes) {
   let posicionMejor = -1;
   ejercicio.series.forEach(function (serie, posicion) {
     const numeros = serie.hecha ? convertirSerie(serie, campos) : null;
-    if (numeros && esSerieConPeso(numeros) && esMejorSerie(numeros, mejor)) {
+    if (numeros && esSerieCompleta(numeros, ejercicio.medicion) && esMejorSerie(numeros, mejor, ejercicio.medicion)) {
       mejor = numeros;
       posicionMejor = posicion;
     }
@@ -2008,8 +2008,17 @@ document.getElementById("boton-borrar-entreno").addEventListener("click", functi
 // PROGRESO DE UN EJERCICIO
 // Dirección: #ejercicio-<id>. No guarda nada: todo se calcula cada vez
 // con los entrenamientos guardados, buscando el ejercicio por su id (el
-// nombre puede cambiar). Solo cuentan las series con peso y repeticiones.
+// nombre puede cambiar). Solo cuentan las series con todos sus datos.
+// Qué serie es mejor depende de cómo se mide el ejercicio: más peso (y,
+// con el mismo peso, más repeticiones), más repeticiones o más segundos.
 // ============================================================
+
+// Los textos de la pantalla, según cómo se mide el ejercicio
+const TEXTOS_PROGRESO = {
+  "peso": { titulo: "Mejor peso de cada entrenamiento (kg)", descripcion: "Mejor peso" },
+  "peso-corporal": { titulo: "Mejor serie de cada entrenamiento (reps)", descripcion: "Mejor serie" },
+  "tiempo": { titulo: "Mejor serie de cada entrenamiento (segundos)", descripcion: "Mejor serie" }
+};
 
 const NUMERO_ULTIMOS = 10; // Cuántos entrenamientos salen en la lista de abajo
 
@@ -2030,22 +2039,41 @@ function crearEnlaceEjercicio(id, nombre) {
   return boton;
 }
 
-// Si una serie (ya con números) tiene peso y repeticiones. 0 kg es "sin peso".
-function esSerieConPeso(serie) {
-  return serie.kg > 0 && serie.reps > 0;
+// Si una serie (ya con números) tiene todos los datos de su tipo, mayores
+// que 0. En los ejercicios con peso, 0 kg es "sin peso" y no cuenta.
+function esSerieCompleta(serie, medicion) {
+  return camposDe(medicion).every(function (campo) {
+    return serie[campo.nombre] > 0;
+  });
+}
+
+// El dato principal de una serie, el de la gráfica: kg, repeticiones o segundos
+function valorPrincipal(serie, medicion) {
+  return serie[camposDe(medicion)[0].nombre];
+}
+
+// Ese dato, en texto: "62,5 kg", "15 reps", "45 s"
+function textoValor(valor, medicion) {
+  if (medicion === "peso-corporal") {
+    return valor + (valor === 1 ? " rep" : " reps");
+  }
+  return formatoNumero(valor) + (medicion === "tiempo" ? " s" : " kg");
 }
 
 // Los entrenamientos guardados con un ejercicio, del más antiguo al más
-// reciente: [{ fecha: Date, series: [{ kg, reps }, ...] }, ...].
+// reciente: [{ fecha: Date, series: [{ kg, reps }, ...] }, ...] (o series
+// con reps, o con segundos, según "medicion").
 // (Los guardados solo tienen series hechas.) Si el ejercicio estaba dos
 // veces en un entrenamiento, se juntan sus series.
-function sesionesConPeso(idEjercicio) {
+function sesionesDe(idEjercicio, medicion) {
   const sesiones = [];
   leerLista(CLAVE_ENTRENAMIENTOS).forEach(function (entrenamiento) {
     const series = [];
     entrenamiento.ejercicios.forEach(function (ejercicio) {
-      if (ejercicio.id === idEjercicio) {
-        series.push(...ejercicio.series.filter(esSerieConPeso));
+      if (ejercicio.id === idEjercicio && ejercicio.medicion === medicion) {
+        series.push(...ejercicio.series.filter(function (serie) {
+          return esSerieCompleta(serie, medicion);
+        }));
       }
     });
     if (series.length > 0) {
@@ -2057,23 +2085,30 @@ function sesionesConPeso(idEjercicio) {
   });
 }
 
-// Si una serie es mejor que otra: más peso o, con el mismo peso, más repeticiones
-function esMejorSerie(serie, otra) {
-  return serie.kg > otra.kg || (serie.kg === otra.kg && serie.reps > otra.reps);
+// Si una serie es mejor que otra. Se comparan sus datos en orden: con
+// peso, primero los kg y, si son iguales, las repeticiones; en los demás
+// solo hay un dato (repeticiones o segundos).
+function esMejorSerie(serie, otra, medicion) {
+  for (const campo of camposDe(medicion)) {
+    if (serie[campo.nombre] !== otra[campo.nombre]) {
+      return serie[campo.nombre] > otra[campo.nombre];
+    }
+  }
+  return false;
 }
 
 // La mejor serie de una lista (la primera, si hay empate). null si está vacía.
-function mejorSerie(series) {
+function mejorSerie(series, medicion) {
   return series.reduce(function (mejor, serie) {
-    return !mejor || esMejorSerie(serie, mejor) ? serie : mejor;
+    return !mejor || esMejorSerie(serie, mejor, medicion) ? serie : mejor;
   }, null);
 }
 
 // La mejor serie de un ejercicio en los entrenamientos guardados, o null
-function mejorSerieGuardada(idEjercicio) {
-  return mejorSerie(sesionesConPeso(idEjercicio).flatMap(function (sesion) {
+function mejorSerieGuardada(idEjercicio, medicion) {
+  return mejorSerie(sesionesDe(idEjercicio, medicion).flatMap(function (sesion) {
     return sesion.series;
-  }));
+  }), medicion);
 }
 
 // Peso máximo que se podría levantar una sola vez, según la fórmula de Epley
@@ -2091,30 +2126,31 @@ function fechaCorta(fecha) {
   return fecha.getDate() + " " + fecha.toLocaleDateString("es-ES", { month: "short" }).replace(".", "");
 }
 
-// El nombre de un ejercicio por su id. Si ya no está en la lista de
-// ejercicios, el que tenía en el último entrenamiento guardado. null si
-// no aparece en ningún sitio.
-function nombreParaProgreso(id) {
+// Un ejercicio por su id, con su nombre y su medición. Si ya no está en la
+// lista de ejercicios, como estaba en el último entrenamiento guardado.
+// null si no aparece en ningún sitio.
+function ejercicioParaProgreso(id) {
   const ejercicio = buscarEjercicio(id);
   if (ejercicio) {
-    return ejercicio.nombre;
+    return ejercicio;
   }
-  let nombre = null;
+  let encontrado = null;
   leerLista(CLAVE_ENTRENAMIENTOS).forEach(function (entrenamiento) {
     entrenamiento.ejercicios.forEach(function (hecho) {
       if (hecho.id === id) {
-        nombre = hecho.nombre;
+        encontrado = hecho;
       }
     });
   });
-  return nombre;
+  return encontrado;
 }
 
 // Rellena la pantalla de progreso de un ejercicio
-function pintarProgresoEjercicio(id, nombre) {
-  document.getElementById("ejercicio-nombre").textContent = nombre;
+function pintarProgresoEjercicio(ejercicio) {
+  const medicion = ejercicio.medicion;
+  document.getElementById("ejercicio-nombre").textContent = ejercicio.nombre;
 
-  const sesiones = sesionesConPeso(id);
+  const sesiones = sesionesDe(ejercicio.id, medicion);
   const hayDatos = sesiones.length > 0;
   const hayGrafica = sesiones.length >= 2;
   document.getElementById("datos-ejercicio").hidden = !hayDatos;
@@ -2123,44 +2159,40 @@ function pintarProgresoEjercicio(id, nombre) {
   document.getElementById("mensaje-progreso").hidden = hayGrafica;
 
   if (hayDatos) {
-    pintarDatosEjercicio(sesiones);
-    pintarUltimos(sesiones);
+    pintarDatosEjercicio(sesiones, medicion);
+    pintarUltimos(sesiones, medicion);
   }
   if (hayGrafica) {
-    pintarGrafica(sesiones);
+    pintarGrafica(sesiones, medicion);
   } else {
-    document.getElementById("mensaje-progreso").textContent = mensajeSinGrafica(id, hayDatos);
+    document.getElementById("mensaje-progreso").textContent = hayDatos
+      ? "Entrena una vez más para ver tu progreso"
+      : "Entrena este ejercicio dos veces para ver tu progreso";
   }
 }
 
-function mensajeSinGrafica(id, hayDatos) {
-  if (hayDatos) {
-    return "Entrena una vez más para ver tu progreso";
-  }
-  const ejercicio = buscarEjercicio(id);
-  if (ejercicio && ejercicio.medicion !== "peso") {
-    return "Este ejercicio se hace sin peso. De momento, el progreso solo está disponible para los ejercicios con peso.";
-  }
-  return "Entrena este ejercicio dos veces para ver tu progreso";
-}
-
-// Los tres datos de arriba
-function pintarDatosEjercicio(sesiones) {
+// Los datos de arriba. El máximo estimado solo tiene sentido con peso.
+function pintarDatosEjercicio(sesiones, medicion) {
   const series = sesiones.flatMap(function (sesion) { return sesion.series; });
-  const mejor = mejorSerie(series); // La misma regla que la marca "Récord"
+  const mejor = mejorSerie(series, medicion); // La misma regla que la marca "Récord"
   const ultima = sesiones[sesiones.length - 1].fecha;
   const esDeEsteAnio = ultima.getFullYear() === new Date().getFullYear();
 
-  document.getElementById("mejor-serie-peso").textContent = formatoNumero(mejor.kg) + " kg";
-  document.getElementById("mejor-serie-reps").textContent = "× " + mejor.reps + (mejor.reps === 1 ? " rep" : " reps");
-  document.getElementById("maximo-estimado").textContent = textoUnDecimal(Math.max(...series.map(maximoEstimado))) + " kg";
+  const conPeso = medicion === "peso";
+  document.getElementById("mejor-serie-valor").textContent = textoValor(valorPrincipal(mejor, medicion), medicion);
+  document.getElementById("mejor-serie-detalle").textContent =
+    conPeso ? "× " + textoValor(mejor.reps, "peso-corporal") : "en una serie";
+  document.getElementById("dato-maximo").hidden = !conPeso;
+  if (conPeso) {
+    document.getElementById("maximo-estimado").textContent = textoUnDecimal(Math.max(...series.map(maximoEstimado))) + " kg";
+  }
   document.getElementById("ultima-vez-dia").textContent = fechaCorta(ultima);
   document.getElementById("ultima-vez-detalle").textContent =
     esDeEsteAnio ? ultima.toLocaleDateString("es-ES", { weekday: "long" }) : ultima.getFullYear();
 }
 
 // La lista de abajo: fecha y series, del más reciente al más antiguo
-function pintarUltimos(sesiones) {
+function pintarUltimos(sesiones, medicion) {
   const lista = document.getElementById("ultimos-ejercicio");
   lista.innerHTML = "";
   sesiones.slice(-NUMERO_ULTIMOS).reverse().forEach(function (sesion) {
@@ -2172,7 +2204,7 @@ function pintarUltimos(sesiones) {
     series.className = "ultimos-series";
     sesion.series.forEach(function (serie) {
       const texto = document.createElement("span");
-      texto.textContent = formatoNumero(serie.kg) + " kg × " + serie.reps;
+      texto.textContent = textoValor(valorPrincipal(serie, medicion), medicion) + (medicion === "peso" ? " × " + serie.reps : "");
       series.appendChild(texto);
     });
     elemento.appendChild(fecha);
@@ -2202,11 +2234,12 @@ function crearSvg(tipo, clase, atributos, texto) {
   return pieza;
 }
 
-// Los pesos que se marcan a la izquierda, en números redondos y con 4
-// tramos como mucho: de 41 a 58 kg → [40, 45, 50, 55, 60]
-function marcasDePeso(minimo, maximo) {
+// Los números que se marcan a la izquierda, redondos y con 4 tramos como
+// mucho: de 41 a 58 kg → [40, 45, 50, 55, 60]. Con soloEnteros no hay
+// decimales (para repeticiones y segundos).
+function marcasDelEje(minimo, maximo, soloEnteros) {
   if (minimo === maximo) {
-    // Siempre el mismo peso: se deja sitio por encima y por debajo
+    // Siempre el mismo valor: se deja sitio por encima y por debajo
     const margen = maximo >= 10 ? 5 : 1;
     minimo = Math.max(0, minimo - margen);
     maximo = maximo + margen;
@@ -2216,7 +2249,7 @@ function marcasDePeso(minimo, maximo) {
     salto = [1, 2, 2.5, 5].map(function (numero) {
       return numero * escala;
     }).find(function (posible) {
-      return Math.ceil(maximo / posible) - Math.floor(minimo / posible) <= 4;
+      return (!soloEnteros || Number.isInteger(posible)) && Math.ceil(maximo / posible) - Math.floor(minimo / posible) <= 4;
     });
   }
   const marcas = [];
@@ -2232,23 +2265,23 @@ function fechaDelEje(fecha, primera, ultima) {
   return fechaCorta(fecha) + (hayVariosAnios ? " " + fecha.getFullYear() : "");
 }
 
-// La base de una gráfica: las líneas de fondo con sus pesos y las dos
-// fechas. Devuelve el dibujo (svg) y cómo pasar de fecha y peso a
-// posición, para añadir encima los puntos y las líneas.
-function crearBaseGrafica(pesos, primeraFecha, ultimaFecha, descripcion) {
-  const marcas = marcasDePeso(Math.min(...pesos), Math.max(...pesos));
-  const pesoAbajo = marcas[0];
-  const pesoArriba = marcas[marcas.length - 1];
+// La base de una gráfica: las líneas de fondo con sus números y las dos
+// fechas. Devuelve el dibujo (svg) y cómo pasar de fecha y valor (kg,
+// repeticiones o segundos) a posición, para añadir encima los puntos y las líneas.
+function crearBaseGrafica(valores, primeraFecha, ultimaFecha, descripcion, soloEnteros) {
+  const marcas = marcasDelEje(Math.min(...valores), Math.max(...valores), soloEnteros);
+  const valorAbajo = marcas[0];
+  const valorArriba = marcas[marcas.length - 1];
   const tiempoTotal = ultimaFecha - primeraFecha;
 
-  // De fecha y peso a posición en el dibujo. La distancia entre puntos
+  // De fecha y valor a posición en el dibujo. La distancia entre puntos
   // depende de los días que pasaron entre uno y otro.
   function posicionX(fecha) {
     const parte = tiempoTotal > 0 ? (fecha - primeraFecha) / tiempoTotal : 0.5;
     return GRAFICA.izquierda + 6 + parte * (GRAFICA.derecha - GRAFICA.izquierda - 6);
   }
-  function posicionY(kg) {
-    return GRAFICA.abajo - (kg - pesoAbajo) / (pesoArriba - pesoAbajo) * (GRAFICA.abajo - GRAFICA.arriba);
+  function posicionY(valor) {
+    return GRAFICA.abajo - (valor - valorAbajo) / (valorArriba - valorAbajo) * (GRAFICA.abajo - GRAFICA.arriba);
   }
 
   const svg = crearSvg("svg", "grafica-dibujo", {
@@ -2257,11 +2290,11 @@ function crearBaseGrafica(pesos, primeraFecha, ultimaFecha, descripcion) {
     "aria-label": descripcion
   });
 
-  // Líneas horizontales con su peso a la izquierda
-  marcas.forEach(function (kg) {
-    const y = posicionY(kg);
+  // Líneas horizontales con su número a la izquierda
+  marcas.forEach(function (marca) {
+    const y = posicionY(marca);
     svg.appendChild(crearSvg("line", "grafica-guia", { x1: GRAFICA.izquierda, x2: GRAFICA.derecha, y1: y, y2: y }));
-    svg.appendChild(crearSvg("text", "grafica-texto", { x: GRAFICA.izquierda - 8, y: y + 4, "text-anchor": "end" }, formatoNumero(kg)));
+    svg.appendChild(crearSvg("text", "grafica-texto", { x: GRAFICA.izquierda - 8, y: y + 4, "text-anchor": "end" }, formatoNumero(marca)));
   });
 
   // La primera y la última fecha
@@ -2271,38 +2304,41 @@ function crearBaseGrafica(pesos, primeraFecha, ultimaFecha, descripcion) {
   return { svg: svg, posicionX: posicionX, posicionY: posicionY };
 }
 
-// La gráfica del progreso de un ejercicio: el mejor peso de cada entrenamiento
-function pintarGrafica(sesiones) {
+// La gráfica del progreso de un ejercicio: el mejor peso (o las repeticiones
+// o los segundos de la mejor serie) de cada entrenamiento
+function pintarGrafica(sesiones, medicion) {
+  const textos = TEXTOS_PROGRESO[medicion];
+  document.getElementById("titulo-grafica").textContent = textos.titulo;
   const datos = sesiones.map(function (sesion) {
-    return { fecha: sesion.fecha, kg: mejorSerie(sesion.series).kg };
+    return { fecha: sesion.fecha, valor: valorPrincipal(mejorSerie(sesion.series, medicion), medicion) };
   });
   const primero = datos[0];
   const ultimo = datos[datos.length - 1];
-  const descripcion = "Mejor peso de cada entrenamiento, en " + datos.length + " entrenamientos: de " +
-    formatoNumero(primero.kg) + " kg (" + fechaDelEje(primero.fecha, primero.fecha, ultimo.fecha) + ") a " +
-    formatoNumero(ultimo.kg) + " kg (" + fechaDelEje(ultimo.fecha, primero.fecha, ultimo.fecha) + ")";
+  const descripcion = textos.descripcion + " de cada entrenamiento, en " + datos.length + " entrenamientos: de " +
+    textoValor(primero.valor, medicion) + " (" + fechaDelEje(primero.fecha, primero.fecha, ultimo.fecha) + ") a " +
+    textoValor(ultimo.valor, medicion) + " (" + fechaDelEje(ultimo.fecha, primero.fecha, ultimo.fecha) + ")";
   const { svg, posicionX, posicionY } = crearBaseGrafica(
-    datos.map(function (dato) { return dato.kg; }), primero.fecha, ultimo.fecha, descripcion);
+    datos.map(function (dato) { return dato.valor; }), primero.fecha, ultimo.fecha, descripcion, medicion !== "peso");
 
   // La línea y los puntos
   svg.appendChild(crearSvg("polyline", "grafica-linea", {
-    points: datos.map(function (dato) { return posicionX(dato.fecha) + "," + posicionY(dato.kg); }).join(" ")
+    points: datos.map(function (dato) { return posicionX(dato.fecha) + "," + posicionY(dato.valor); }).join(" ")
   }));
   (datos.length > MAXIMO_PUNTOS ? [ultimo] : datos).forEach(function (dato) {
-    svg.appendChild(crearSvg("circle", "grafica-punto", { cx: posicionX(dato.fecha), cy: posicionY(dato.kg), r: 4 }));
+    svg.appendChild(crearSvg("circle", "grafica-punto", { cx: posicionX(dato.fecha), cy: posicionY(dato.valor), r: 4 }));
   });
 
-  // El peso del último punto, escrito por encima de la línea: se mira lo
+  // El valor del último punto, escrito por encima de la línea: se mira lo
   // más alto que llega la línea en el ancho que ocupa el texto
   const inicioTexto = GRAFICA.derecha - ANCHO_VALOR;
-  let altoLinea = posicionY(ultimo.kg);
+  let altoLinea = posicionY(ultimo.valor);
   for (let i = datos.length - 2; i >= 0; i--) {
     const x = posicionX(datos[i].fecha);
-    const y = posicionY(datos[i].kg);
+    const y = posicionY(datos[i].valor);
     if (x < inicioTexto) {
       // Este punto queda fuera: cuenta la altura de la línea donde empieza el texto
       const siguienteX = posicionX(datos[i + 1].fecha);
-      const siguienteY = posicionY(datos[i + 1].kg);
+      const siguienteY = posicionY(datos[i + 1].valor);
       altoLinea = Math.min(altoLinea, y + (siguienteY - y) * (inicioTexto - x) / (siguienteX - x));
       break;
     }
@@ -2312,7 +2348,7 @@ function pintarGrafica(sesiones) {
     x: GRAFICA.derecha + 6,
     y: altoLinea - 11,
     "text-anchor": "end"
-  }, formatoNumero(ultimo.kg) + " kg"));
+  }, textoValor(ultimo.valor, medicion)));
 
   document.getElementById("grafica-ejercicio").replaceChildren(svg);
 }
@@ -3650,15 +3686,15 @@ function pantallaActual() {
   // El progreso de un ejercicio: "ejercicio-press-banca"
   const progresoEjercicio = nombre.match(/^ejercicio-(.+)$/);
   if (progresoEjercicio) {
-    const nombreEjercicio = nombreParaProgreso(progresoEjercicio[1]);
-    if (nombreEjercicio === null) {
+    const ejercicio = ejercicioParaProgreso(progresoEjercicio[1]);
+    if (ejercicio === null) {
       return PANTALLAS.rutinas;
     }
     return {
       id: "pantalla-ejercicio",
       padre: "rutinas",
       alEntrar: function () {
-        pintarProgresoEjercicio(progresoEjercicio[1], nombreEjercicio);
+        pintarProgresoEjercicio(ejercicio);
       }
     };
   }

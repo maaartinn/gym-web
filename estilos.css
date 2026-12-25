@@ -871,7 +871,8 @@ button {
 /* Los tres datos de arriba, uno al lado del otro */
 .datos-ejercicio {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column; /* Una columna por dato: tres, o dos si no hay máximo estimado */
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 20px 0 0;
 }
